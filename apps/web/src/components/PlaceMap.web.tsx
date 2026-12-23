@@ -149,29 +149,29 @@ export function PlaceMap({
       }
 
       const el = marker.getElement();
-      const targetClass = `rmap-pin-container ${isSelected ? 'is-selected' : ''}`;
       if (el.dataset.selected !== String(isSelected)) {
         el.dataset.selected = String(isSelected);
-        el.className = targetClass;
         el.style.zIndex = isSelected ? '30' : '10';
         el.innerHTML = `
-          ${
-            isSelected
-              ? `<svg class="rmap-pin-sparks" width="32" height="24" viewBox="0 0 32 24" fill="none">
-                  <path d="M5 18L10 6" stroke="#FF6545" stroke-width="3" stroke-linecap="round"/>
-                  <path d="M15 16L22 9" stroke="#FF6545" stroke-width="3" stroke-linecap="round"/>
-                  <path d="M21 21L29 18" stroke="#FF6545" stroke-width="3" stroke-linecap="round"/>
-                </svg>`
-              : ''
-          }
-          <div class="rmap-pin-tooltip">${place.name}</div>
-          <div class="rmap-pin-body">
-            <img src="${place.coverImageUrl}" alt="${place.name}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;" />
+          <div class="rmap-pin-container ${isSelected ? 'is-selected' : ''}">
+            ${
+              isSelected
+                ? `<svg class="rmap-pin-sparks" width="32" height="24" viewBox="0 0 32 24" fill="none">
+                    <path d="M5 18L10 6" stroke="#FF6545" stroke-width="3" stroke-linecap="round"/>
+                    <path d="M15 16L22 9" stroke="#FF6545" stroke-width="3" stroke-linecap="round"/>
+                    <path d="M21 21L29 18" stroke="#FF6545" stroke-width="3" stroke-linecap="round"/>
+                  </svg>`
+                : ''
+            }
+            <div class="rmap-pin-tooltip">${place.name}</div>
+            <div class="rmap-pin-body">
+              <img src="${place.coverImageUrl}" alt="${place.name}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;" />
+            </div>
+            <div class="rmap-pin-tail"></div>
+            ${isSelected ? `<div class="rmap-pin-selected-name">${place.name}</div>` : ''}
+            ${isSelected && catJumpUri ? `<img class="rmap-pin-cat" src="${catJumpUri}" alt="" />` : ''}
+            ${isSelected && catPawsUri ? `<img class="rmap-pin-paws" src="${catPawsUri}" alt="" />` : ''}
           </div>
-          <div class="rmap-pin-tail"></div>
-          ${isSelected ? `<div class="rmap-pin-selected-name">${place.name}</div>` : ''}
-          ${isSelected && catJumpUri ? `<img class="rmap-pin-cat" src="${catJumpUri}" alt="" />` : ''}
-          ${isSelected && catPawsUri ? `<img class="rmap-pin-paws" src="${catPawsUri}" alt="" />` : ''}
         `;
       }
     }
@@ -241,6 +241,7 @@ export function PlaceMap({
       .setLngLat([activePlace.lng, activePlace.lat])
       .setDOMContent(popupEl)
       .addTo(map);
+    popup.getElement().style.zIndex = '100';
     popupRef.current = popup;
   }, [places, selectedId, saved, isMobile, mapReady]);
 

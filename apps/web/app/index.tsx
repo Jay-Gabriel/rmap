@@ -1,351 +1,545 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Bookmark, ChevronDown, Coins, List, Map, MapPin, Search, User, X } from 'lucide-react';
+import { FloatingCategoryBar } from '../src/components/FloatingCategoryBar';
+import { PlaceDetailModal } from '../src/components/PlaceDetailModal';
 import { PlaceMap } from '../src/components/PlaceMap.web';
-import { getReviewerCount, MOCK_PLACES, normalizeVietnamese, type Place, type SaveKind } from '../src/data/mockData';
+import {
+  formatDistance,
+  formatPriceRange,
+  getReviewerCount,
+  MOCK_PLACES,
+  normalizeVietnamese,
+  type FoodCategory,
+  type Place,
+  type SaveKind,
+} from '../src/data/mockData';
 import { loadSavedPlaces, persistSavedPlaces } from '../src/lib/savedPlaces';
+import { injectRmapGlobalStyles } from '../src/styles/rmapWebCss';
 import { theme } from '../src/theme';
 
-type TabMode = 'list' | 'map' | 'saved';
+type NavTab = 'explore' | 'collections' | 'saved';
+type MobileTab = 'map' | 'list' | 'saved' | 'profile';
+type PriceFilter = 'all' | 'under60' | 'under100';
 
 const catPeekImg = require('../assets/chibi/cat-peek.png');
 const catJumpImg = require('../assets/chibi/cat-jump.png');
+const reviewerAvatarUrl = 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&q=80';
 
 export default function HomeScreen() {
   const { width } = useWindowDimensions();
-  const isDesktop = width >= 820;
+  const isMobile = width < 860;
+  const isTablet = width >= 860 && width < 1180;
 
+  const [navTab, setNavTab] = useState<NavTab>('explore');
+  const [mobileTab, setMobileTab] = useState<MobileTab>('map');
   const [query, setQuery] = useState('');
   const [area, setArea] = useState<'all' | 'Quận 1' | 'Bình Thạnh'>('all');
-  const [category, setCategory] = useState<'all' | 'cafe' | 'restaurant'>('all');
+  const [priceFilter, setPriceFilter] = useState<PriceFilter>('all');
+  const [foodCategory, setFoodCategory] = useState<FoodCategory>('all');
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [onlyAc, setOnlyAc] = useState(false);
-  const [maxPrice80k, setMaxPrice80k] = useState(false);
-  const [tab, setTab] = useState<TabMode>('list');
+  const [openDropdown, setOpenDropdown] = useState<'area' | 'price' | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(MOCK_PLACES[0].id);
+  const [detailPlace, setDetailPlace] = useState<Place | null>(null);
   const [saved, setSaved] = useState<Record<string, SaveKind>>({});
   const [isPersistent, setIsPersistent] = useState(true);
 
   useEffect(() => {
+    injectRmapGlobalStyles();
     const loaded = loadSavedPlaces();
     setSaved(loaded.data);
     setIsPersistent(loaded.persistent);
   }, []);
 
-  function toggleSave(placeId: string, kind: SaveKind) {
+  function toggleSave(placeId: string) {
     setSaved((prev) => {
       const next = { ...prev };
-      if (next[placeId] === kind) delete next[placeId];
-      else next[placeId] = kind;
+      if (next[placeId]) delete next[placeId];
+      else next[placeId] = 'liked';
       setIsPersistent(persistSavedPlaces(next));
       return next;
     });
   }
 
-  function cycleArea() {
-    setArea((prev) => (prev === 'all' ? 'Quận 1' : prev === 'Quận 1' ? 'Bình Thạnh' : 'all'));
-  }
-
   function resetFilters() {
     setQuery('');
     setArea('all');
-    setCategory('all');
+    setPriceFilter('all');
+    setFoodCategory('all');
     setOnlyOpen(false);
     setOnlyAc(false);
-    setMaxPrice80k(false);
   }
 
-  function openMaps(place: Place) {
-    const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.mapsQuery)}`;
-    void Linking.openURL(url);
-  }
+  const showingSaved = isMobile ? mobileTab === 'saved' : navTab === 'saved';
 
   const filteredPlaces = useMemo(() => {
     const normQ = normalizeVietnamese(query);
     return MOCK_PLACES.filter((p) => {
-      if (tab === 'saved' && !saved[p.id]) return false;
+      if (showingSaved && !saved[p.id]) return false;
       if (area !== 'all' && p.area !== area) return false;
-      if (category !== 'all' && p.category !== category) return false;
+      if (foodCategory !== 'all' && p.foodCategory !== foodCategory) return false;
       if (onlyOpen && p.isOpenNow !== true) return false;
       if (onlyAc && p.amenities.airConditioning !== 'yes') return false;
-      if (maxPrice80k && (p.priceMinVnd === null || p.priceMinVnd > 80000)) return false;
+      if (priceFilter === 'under60' && (p.priceMinVnd === null || p.priceMinVnd > 60000)) return false;
+      if (priceFilter === 'under100' && (p.priceMinVnd === null || p.priceMinVnd > 100000)) return false;
       if (!normQ) return true;
-      const hay = normalizeVietnamese(`${p.name} ${p.address} ${p.summaryText} ${p.purposeTags.join(' ')}`);
+      const hay = normalizeVietnamese(
+        `${p.name} ${p.shortStreet} ${p.address} ${p.summaryText} ${p.videoCards.map((v) => v.reviewerName).join(' ')}`,
+      );
       return hay.includes(normQ);
     });
-  }, [query, area, category, onlyOpen, onlyAc, maxPrice80k, tab, saved]);
+  }, [query, area, foodCategory, onlyOpen, onlyAc, priceFilter, showingSaved, saved]);
 
-  const activePlace: Place | undefined = filteredPlaces.find((p) => p.id === selectedId) ?? filteredPlaces[0];
+  const activePlace = filteredPlaces.find((p) => p.id === selectedId) ?? null;
   const savedCount = Object.keys(saved).length;
 
-  const sidebarPanel = (
-    <View style={styles.sidebar}>
-      <View style={styles.heroTitleRow}>
-        <View>
-          <Text style={styles.heroScript}>Nay đi đâu?</Text>
-          <View style={styles.heroUnderline} />
+  const sidebarContent = (
+    <View style={[styles.sidebar, isTablet && styles.sidebarTablet]}>
+      <View style={styles.heroHeading}>
+        <View style={styles.heroScriptWrap}>
+          <svg viewBox="0 0 215 62" width="198" height="58" aria-label="Nay đi đâu?">
+            <text
+              x="2"
+              y="40"
+              fill="#472313"
+              fontFamily="'Be Vietnam Pro', sans-serif"
+              fontSize="30"
+              fontWeight="700"
+              letterSpacing="-0.8"
+            >
+              Nay đi đâu?
+            </text>
+            <path
+              d="M6 52 Q 86 44, 178 49"
+              stroke="#FFCA28"
+              strokeWidth="5.5"
+              strokeLinecap="round"
+              fill="none"
+            />
+          </svg>
         </View>
-        <Image source={catPeekImg} style={styles.catPeek} resizeMode="contain" />
+        <div className="rmap-cat-hero" style={{ display: 'flex', alignItems: 'flex-end' }}>
+          <Image source={catPeekImg} style={styles.catPeekHero} resizeMode="contain" />
+        </div>
       </View>
 
-      <View style={styles.searchBox}>
-        <Text style={styles.searchIcon}>⌕</Text>
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Tìm quán, món hoặc đường..."
-          placeholderTextColor={theme.muted}
+      <div className="rmap-search-wrap" style={webSearchWrapStyle}>
+        <Search size={19} color={theme.textSecondary} strokeWidth={1.8} />
+        <input
+          className="rmap-search-input"
           value={query}
-          onChangeText={setQuery}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Tìm quán, món hoặc người review"
+          style={webSearchInputStyle}
         />
         {query.length > 0 && (
           <Pressable onPress={() => setQuery('')} style={styles.clearBtn}>
-            <Text style={styles.clearText}>✕</Text>
+            <X size={16} color={theme.textSecondary} />
           </Pressable>
         )}
+      </div>
+
+      <View style={styles.dropdownRow}>
+        <View style={styles.dropdownWrap}>
+          <Pressable
+            style={[styles.dropdownBtn, area !== 'all' && styles.dropdownBtnActive]}
+            onPress={() => setOpenDropdown(openDropdown === 'area' ? null : 'area')}
+          >
+            <View style={styles.dropdownLeft}>
+              <MapPin size={16} color={theme.textPrimary} strokeWidth={1.8} />
+              <Text style={styles.dropdownLabel} numberOfLines={1}>
+                {area === 'all' ? 'Khu vực' : area}
+              </Text>
+            </View>
+            <ChevronDown size={16} color={theme.textSecondary} />
+          </Pressable>
+          {openDropdown === 'area' && (
+            <View style={styles.dropdownMenu}>
+              {(['all', 'Quận 1', 'Bình Thạnh'] as const).map((opt) => (
+                <Pressable
+                  key={opt}
+                  style={[styles.dropdownOption, area === opt && styles.dropdownOptionActive]}
+                  onPress={() => { setArea(opt); setOpenDropdown(null); }}
+                >
+                  <Text style={styles.dropdownOptionText}>{opt === 'all' ? 'Tất cả khu vực' : opt}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+        </View>
+
+        <View style={styles.dropdownWrap}>
+          <Pressable
+            style={[styles.dropdownBtn, priceFilter !== 'all' && styles.dropdownBtnActive]}
+            onPress={() => setOpenDropdown(openDropdown === 'price' ? null : 'price')}
+          >
+            <View style={styles.dropdownLeft}>
+              <Coins size={16} color={theme.textPrimary} strokeWidth={1.8} />
+              <Text style={styles.dropdownLabel} numberOfLines={1}>
+                {priceFilter === 'all' ? 'Mức giá' : priceFilter === 'under60' ? '≤ 60k' : '≤ 100k'}
+              </Text>
+            </View>
+            <ChevronDown size={16} color={theme.textSecondary} />
+          </Pressable>
+          {openDropdown === 'price' && (
+            <View style={styles.dropdownMenu}>
+              {([
+                { id: 'all', label: 'Mọi mức giá' },
+                { id: 'under60', label: 'Dưới 60k' },
+                { id: 'under100', label: 'Dưới 100k' },
+              ] as const).map((opt) => (
+                <Pressable
+                  key={opt.id}
+                  style={[styles.dropdownOption, priceFilter === opt.id && styles.dropdownOptionActive]}
+                  onPress={() => { setPriceFilter(opt.id); setOpenDropdown(null); }}
+                >
+                  <Text style={styles.dropdownOptionText}>{opt.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+        </View>
       </View>
 
-      <View style={styles.quickSelectRow}>
-        <Pressable style={[styles.selectPill, area !== 'all' && styles.selectPillActive]} onPress={cycleArea}>
-          <Text style={[styles.selectPillText, area !== 'all' && styles.selectPillTextActive]}>
-            {area === 'all' ? 'Khu vực: Tất cả ▾' : `Khu vực: ${area} ▾`}
-          </Text>
+      <View style={styles.advFilterRow}>
+        <Pressable style={[styles.advPill, onlyOpen && styles.advPillActive]} onPress={() => setOnlyOpen(!onlyOpen)}>
+          <Text style={[styles.advPillText, onlyOpen && styles.advPillTextActive]}>Đang mở</Text>
         </Pressable>
-        <Pressable style={[styles.selectPill, maxPrice80k && styles.selectPillActive]} onPress={() => setMaxPrice80k(!maxPrice80k)}>
-          <Text style={[styles.selectPillText, maxPrice80k && styles.selectPillTextActive]}>
-            {maxPrice80k ? 'Giá: ≤ 80k ✓' : 'Mức giá ▾'}
-          </Text>
+        <Pressable style={[styles.advPill, onlyAc && styles.advPillActive]} onPress={() => setOnlyAc(!onlyAc)}>
+          <Text style={[styles.advPillText, onlyAc && styles.advPillTextActive]}>Có điều hòa</Text>
         </Pressable>
       </View>
 
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>{tab === 'saved' ? 'Quán bạn đã lưu' : 'Gợi ý cho bạn'}</Text>
-        <Text style={styles.sectionCount}>{filteredPlaces.length} chi nhánh</Text>
+      <View style={styles.listHeadingRow}>
+        <Text style={styles.listHeading}>
+          {showingSaved ? 'Quán bạn đã lưu' : navTab === 'collections' ? 'Bộ sưu tập chọn lọc' : 'Gợi ý cho bạn'}
+        </Text>
+        <Text style={styles.listCount}>{filteredPlaces.length} chi nhánh</Text>
       </View>
 
-      {tab === 'saved' && (
-        <Text style={styles.savedHint}>
-          {isPersistent ? 'Lưu trực tiếp trên thiết bị này.' : 'Trình duyệt chặn lưu trữ, chỉ giữ tạm trong phiên.'}
+      {showingSaved && (
+        <Text style={styles.savedNote}>
+          {isPersistent ? 'Danh sách được lưu trên thiết bị này.' : 'Trình duyệt đang chặn lưu trữ, giữ tạm trong phiên.'}
         </Text>
       )}
 
-      <ScrollView style={styles.listScroll} contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
+      <div className="rmap-scroll" style={{ flex: 1, overflowY: 'auto', paddingBottom: 24 }}>
         {filteredPlaces.length === 0 ? (
           <View style={styles.emptyBox}>
             <Image source={catJumpImg} style={styles.emptyCat} resizeMode="contain" />
-            <Text style={styles.emptyTitle}>Chưa có quán phù hợp</Text>
+            <Text style={styles.emptyTitle}>Chưa có quán phù hợp trong khu vực này</Text>
             <Pressable style={styles.resetBtn} onPress={resetFilters}>
               <Text style={styles.resetBtnText}>Xóa bộ lọc</Text>
             </Pressable>
           </View>
         ) : (
-          filteredPlaces.map((place) => {
-            const isSelected = place.id === activePlace?.id;
-            const saveKind = saved[place.id];
-            const priceLabel = place.priceMinVnd !== null
-              ? `${Math.round(place.priceMinVnd / 1000)}–${Math.round((place.priceMaxVnd ?? place.priceMinVnd) / 1000)}k`
-              : 'Chưa rõ giá';
-
+          filteredPlaces.map((place, index) => {
+            const isSelected = place.id === selectedId;
+            const isSaved = Boolean(saved[place.id]);
             return (
-              <Pressable
+              <div
                 key={place.id}
-                style={[styles.card, isSelected && styles.cardSelected]}
-                onPress={() => setSelectedId(place.id)}
+                className={`rmap-place-row ${isSelected ? 'is-selected' : ''}`}
+                onClick={() => {
+                  setSelectedId(place.id);
+                  if (isMobile) setMobileTab('map');
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 14,
+                  padding: '12px 12px',
+                  borderRadius: isSelected ? 18 : 14,
+                  cursor: 'pointer',
+                  borderBottom: !isSelected && index < filteredPlaces.length - 1 ? '1px solid #EDDFD2' : '1px solid transparent',
+                }}
               >
-                <Image source={{ uri: place.coverImageUrl }} style={styles.thumb} />
-                <View style={styles.cardBody}>
-                  <View style={styles.cardTopRow}>
-                    <Text style={styles.cardTitle} numberOfLines={1}>{place.name}</Text>
+                <img
+                  src={place.coverImageUrl}
+                  alt={place.name}
+                  loading="lazy"
+                  style={{
+                    width: 132,
+                    height: 98,
+                    borderRadius: 15,
+                    objectFit: 'cover',
+                    flexShrink: 0,
+                  }}
+                />
+                <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 }}>
+                    <div style={{ fontSize: 18, fontWeight: 600, color: theme.textPrimary, lineHeight: 1.25 }}>
+                      {place.name}
+                    </div>
                     <Pressable
-                      style={[styles.bookmarkBtn, saveKind && styles.bookmarkBtnActive]}
-                      onPress={() => toggleSave(place.id, saveKind === 'liked' ? 'interested' : 'liked')}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        toggleSave(place.id);
+                      }}
+                      style={styles.bookmarkBtn}
                     >
-                      <Text style={[styles.bookmarkIcon, saveKind && styles.bookmarkIconActive]}>
-                        {saveKind === 'interested' ? '★' : '♥'}
-                      </Text>
+                      <Bookmark
+                        size={19}
+                        color={isSaved ? theme.primary : theme.textSecondary}
+                        fill={isSaved ? theme.primary : 'none'}
+                        strokeWidth={1.8}
+                      />
                     </Pressable>
-                  </View>
-                  <Text style={styles.cardBranch} numberOfLines={1}>{place.address}</Text>
-                  <Text style={styles.cardMeta}>
-                    {priceLabel} · {place.videoCards.length} video · {getReviewerCount(place)} reviewer
-                  </Text>
-                </View>
-              </Pressable>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 14, color: theme.textSecondary }}>
+                    <MapPin size={13} color={theme.textSecondary} />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {place.shortStreet}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 14, color: theme.textSecondary, fontWeight: 500 }}>
+                    {formatPriceRange(place)} · {formatDistance(place.distanceMeters)}
+                  </div>
+                  <div style={{ fontSize: 12, color: theme.textSecondary }}>
+                    {getReviewerCount(place)} reviewer · {place.videoCards.length} video
+                  </div>
+                </div>
+              </div>
             );
           })
         )}
-      </ScrollView>
-    </View>
-  );
-
-  const mapPanel = (
-    <View style={styles.mapContainer}>
-      <PlaceMap
-        places={filteredPlaces}
-        selectedId={activePlace?.id ?? null}
-        onSelectPlace={setSelectedId}
-        onFallbackList={() => setTab('list')}
-      />
-
-      <View style={styles.floatingCategoriesWrap}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.floatingCategories}>
-          <Pressable
-            style={[styles.catPill, category === 'all' && !onlyOpen && !onlyAc && styles.catPillActive]}
-            onPress={() => { setCategory('all'); setOnlyOpen(false); setOnlyAc(false); }}
-          >
-            <Text style={[styles.catPillText, category === 'all' && !onlyOpen && !onlyAc && styles.catPillTextActive]}>Tất cả</Text>
-          </Pressable>
-          <Pressable style={[styles.catPill, category === 'cafe' && styles.catPillActive]} onPress={() => setCategory(category === 'cafe' ? 'all' : 'cafe')}>
-            <Text style={[styles.catPillText, category === 'cafe' && styles.catPillTextActive]}>Cà phê</Text>
-          </Pressable>
-          <Pressable style={[styles.catPill, category === 'restaurant' && styles.catPillActive]} onPress={() => setCategory(category === 'restaurant' ? 'all' : 'restaurant')}>
-            <Text style={[styles.catPillText, category === 'restaurant' && styles.catPillTextActive]}>Ăn ngon</Text>
-          </Pressable>
-          <Pressable style={[styles.catPill, onlyOpen && styles.catPillActive]} onPress={() => setOnlyOpen(!onlyOpen)}>
-            <Text style={[styles.catPillText, onlyOpen && styles.catPillTextActive]}>Đang mở</Text>
-          </Pressable>
-          <Pressable style={[styles.catPill, onlyAc && styles.catPillActive]} onPress={() => setOnlyAc(!onlyAc)}>
-            <Text style={[styles.catPillText, onlyAc && styles.catPillTextActive]}>Điều hòa</Text>
-          </Pressable>
-        </ScrollView>
-      </View>
-
-      {activePlace && (
-        <View style={styles.floatingCard}>
-          <Image source={{ uri: activePlace.coverImageUrl }} style={styles.floatingThumb} />
-          <View style={styles.floatingInfo}>
-            <Text style={styles.floatingTitle} numberOfLines={1}>{activePlace.name}</Text>
-            <Text style={styles.floatingMeta}>
-              {getReviewerCount(activePlace)} người review · {activePlace.videoCards.length} video
-            </Text>
-            <Text style={styles.floatingSub} numberOfLines={1}>{activePlace.reasonHint}</Text>
-          </View>
-          {activePlace.directionsEnabled ? (
-            <Pressable style={styles.mapsBtn} onPress={() => openMaps(activePlace)}>
-              <Text style={styles.mapsBtnText}>Chỉ đường ›</Text>
-            </Pressable>
-          ) : (
-            <View style={styles.lockedBadge}>
-              <Text style={styles.lockedText}>Đang xác minh</Text>
-            </View>
-          )}
-        </View>
-      )}
+      </div>
     </View>
   );
 
   return (
     <View style={styles.page}>
-      <View style={styles.header}>
-        <View style={styles.brandWrap}>
-          <Text style={styles.brand}>RMap</Text>
-          <View style={styles.pinBadge}>
-            <View style={styles.pinDot} />
+      {!isMobile && (
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
+            <View style={styles.logoWrap}>
+              <Text style={styles.logoText}>RMap</Text>
+              <View style={styles.logoPin}>
+                <View style={styles.logoPinInner} />
+              </View>
+            </View>
+
+            <View style={styles.navRow}>
+              {([
+                { id: 'explore', label: 'Khám phá' },
+                { id: 'collections', label: 'Bộ sưu tập' },
+                { id: 'saved', label: savedCount > 0 ? `Đã lưu (${savedCount})` : 'Đã lưu' },
+              ] as const).map((item) => {
+                const active = navTab === item.id;
+                return (
+                  <Pressable key={item.id} style={styles.navItem} onPress={() => setNavTab(item.id)}>
+                    <Text style={[styles.navText, active && styles.navTextActive]}>{item.label}</Text>
+                    {active && <View style={styles.navUnderline} />}
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={styles.headerRight}>
+            <View style={styles.cityWrap}>
+              <MapPin size={17} color={theme.textPrimary} strokeWidth={1.8} />
+              <Text style={styles.cityText}>TP.HCM</Text>
+            </View>
+            <View style={styles.headerDivider} />
+            <View style={styles.userWrap}>
+              <Image source={{ uri: reviewerAvatarUrl }} style={styles.avatar} />
+              <Text style={styles.userName}>Mây Đi Chơi</Text>
+              <ChevronDown size={15} color={theme.textSecondary} />
+            </View>
           </View>
         </View>
+      )}
 
-        <View style={styles.navTabs}>
-          {(!isDesktop ? (['list', 'map', 'saved'] as const) : (['list', 'saved'] as const)).map((m) => (
-            <Pressable key={m} style={[styles.navTab, tab === m && styles.navTabActive]} onPress={() => setTab(m)}>
-              <Text style={[styles.navTabText, tab === m && styles.navTabTextActive]}>
-                {m === 'list' ? 'Khám phá' : m === 'map' ? 'Bản đồ' : `Đã lưu (${savedCount})`}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+      <View style={[styles.main, !isMobile && styles.mainDesktop]}>
+        {!isMobile && sidebarContent}
 
-        {isDesktop && (
-          <View style={styles.cityTag}>
-            <Text style={styles.cityTagText}>TP.HCM</Text>
+        {(!isMobile || mobileTab === 'map') && (
+          <View style={styles.mapStage}>
+            <PlaceMap
+              places={filteredPlaces}
+              selectedId={selectedId}
+              saved={saved}
+              isMobile={isMobile}
+              onSelectPlace={setSelectedId}
+              onToggleSave={toggleSave}
+              onOpenDetail={setDetailPlace}
+              onFallbackList={() => setMobileTab('list')}
+            />
+
+            {isMobile && (
+              <View style={styles.mobileSearchFloat}>
+                <Search size={17} color={theme.textSecondary} />
+                <TextInput
+                  style={styles.mobileSearchInput}
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Tìm quán, món hoặc người review"
+                  placeholderTextColor={theme.textSecondary}
+                />
+                {query.length > 0 && (
+                  <Pressable onPress={() => setQuery('')}>
+                    <X size={16} color={theme.textSecondary} />
+                  </Pressable>
+                )}
+              </View>
+            )}
+
+            <FloatingCategoryBar active={foodCategory} compact={isMobile} onChange={setFoodCategory} />
+
+            {isMobile && activePlace && (
+              <View style={styles.mobilePopupCard}>
+                <Image source={{ uri: activePlace.coverImageUrl }} style={styles.mobilePopupImg} />
+                <View style={styles.mobilePopupInfo}>
+                  <Text style={styles.mobilePopupTitle} numberOfLines={1}>{activePlace.name}</Text>
+                  <Text style={styles.mobilePopupMeta}>
+                    {getReviewerCount(activePlace)} người review · {activePlace.videoCards.length} video
+                  </Text>
+                  <Pressable style={styles.mobileDetailBtn} onPress={() => setDetailPlace(activePlace)}>
+                    <Text style={styles.mobileDetailBtnText}>Xem chi tiết ›</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
+          </View>
+        )}
+
+        {isMobile && (mobileTab === 'list' || mobileTab === 'saved') && (
+          <View style={styles.mobileSheet}>{sidebarContent}</View>
+        )}
+
+        {isMobile && mobileTab === 'profile' && (
+          <View style={styles.mobileProfile}>
+            <Image source={{ uri: reviewerAvatarUrl }} style={styles.mobileProfileAvatar} />
+            <Text style={styles.mobileProfileName}>Mây Đi Chơi</Text>
+            <Text style={styles.mobileProfileSub}>@maydichoi · TP.HCM</Text>
+            <Text style={styles.mobileProfileHint}>Danh sách quán đã lưu hiện giữ trực tiếp trên trình duyệt này.</Text>
           </View>
         )}
       </View>
 
-      <View style={[styles.body, isDesktop && styles.bodyDesktop]}>
-        {isDesktop ? (
-          <>
-            <View style={styles.leftCol}>{sidebarPanel}</View>
-            <View style={styles.rightCol}>{mapPanel}</View>
-          </>
-        ) : tab === 'map' ? (
-          mapPanel
-        ) : (
-          sidebarPanel
-        )}
-      </View>
+      {isMobile && (
+        <View style={styles.bottomNav}>
+          {([
+            { id: 'map', label: 'Bản đồ', Icon: Map },
+            { id: 'list', label: 'Danh sách', Icon: List },
+            { id: 'saved', label: 'Đã lưu', Icon: Bookmark },
+            { id: 'profile', label: 'Cá nhân', Icon: User },
+          ] as const).map(({ id, label, Icon }) => {
+            const active = mobileTab === id;
+            return (
+              <Pressable key={id} style={styles.bottomNavBtn} onPress={() => setMobileTab(id)}>
+                <Icon size={20} color={active ? theme.primary : theme.textSecondary} strokeWidth={2} />
+                <Text style={[styles.bottomNavText, active && styles.bottomNavTextActive]}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+
+      <PlaceDetailModal
+        place={detailPlace}
+        isSaved={detailPlace ? Boolean(saved[detailPlace.id]) : false}
+        onClose={() => setDetailPlace(null)}
+        onToggleSave={toggleSave}
+      />
     </View>
   );
 }
 
+const webSearchWrapStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 10,
+  height: 54,
+  background: '#FFFCF7',
+  border: '1px solid #EDDFD2',
+  borderRadius: 28,
+  padding: '0 18px',
+  boxShadow: '0 4px 16px rgba(91, 48, 20, 0.06)',
+};
+
+const webSearchInputStyle: React.CSSProperties = {
+  flex: 1,
+  border: 'none',
+  background: 'transparent',
+  fontSize: 15,
+  color: '#472313',
+  fontFamily: "'Be Vietnam Pro', 'Nunito Sans', sans-serif",
+};
+
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#FFF9F2' },
-  header: { height: 58, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: theme.border, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  brandWrap: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  brand: { fontSize: 22, fontWeight: '900', color: '#3E2723', letterSpacing: -0.6 },
-  pinBadge: { width: 18, height: 18, borderRadius: 9, backgroundColor: theme.accent, alignItems: 'center', justifyContent: 'center' },
-  pinDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#FFFFFF' },
-  navTabs: { flexDirection: 'row', gap: 18, alignItems: 'center' },
-  navTab: { paddingVertical: 16, borderBottomWidth: 2.5, borderBottomColor: 'transparent' },
-  navTabActive: { borderBottomColor: theme.accent },
-  navTabText: { fontSize: 14, fontWeight: '600', color: theme.muted },
-  navTabTextActive: { color: theme.accent, fontWeight: '800' },
-  cityTag: { backgroundColor: theme.cream, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: theme.border },
-  cityTagText: { fontSize: 13, fontWeight: '700', color: theme.ink },
-  body: { flex: 1 },
-  bodyDesktop: { flexDirection: 'row' },
-  leftCol: { width: 370, borderRightWidth: 1, borderRightColor: theme.border, backgroundColor: '#FFF8EE' },
-  rightCol: { flex: 1 },
-  sidebar: { flex: 1, padding: 18, gap: 12, backgroundColor: '#FFF8EE' },
-  heroTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  heroScript: { fontSize: 28, fontWeight: '900', color: '#3E2723', fontStyle: 'italic', letterSpacing: -0.5 },
-  heroUnderline: { height: 4, width: 118, backgroundColor: '#F5C451', borderRadius: 99, marginTop: 2 },
-  catPeek: { width: 68, height: 52 },
-  emptyCat: { width: 72, height: 72 },
-  searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 14, height: 42, borderWidth: 1, borderColor: theme.border, shadowColor: '#3E2723', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
-  searchIcon: { fontSize: 18, color: theme.muted, marginRight: 8 },
-  searchInput: { flex: 1, fontSize: 14, color: theme.ink },
-  clearBtn: { paddingHorizontal: 4 },
-  clearText: { fontSize: 12, color: theme.muted },
-  quickSelectRow: { flexDirection: 'row', gap: 10 },
-  selectPill: { flex: 1, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: theme.border, borderRadius: 12, paddingVertical: 9, paddingHorizontal: 10, alignItems: 'center' },
-  selectPillActive: { backgroundColor: theme.accentSoft, borderColor: theme.accent },
-  selectPillText: { fontSize: 12, fontWeight: '700', color: theme.ink },
-  selectPillTextActive: { color: theme.accent },
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 },
-  sectionTitle: { fontSize: 15, fontWeight: '800', color: '#3E2723' },
-  sectionCount: { fontSize: 12, fontWeight: '600', color: theme.muted },
-  savedHint: { fontSize: 12, color: theme.muted, backgroundColor: '#FFFFFF', padding: 8, borderRadius: 10, borderWidth: 1, borderColor: theme.border },
-  listScroll: { flex: 1 },
-  listContent: { gap: 10, paddingBottom: 24 },
-  card: { flexDirection: 'row', backgroundColor: '#FFFFFF', borderRadius: 16, padding: 10, gap: 10, borderWidth: 1, borderColor: theme.border, shadowColor: '#3E2723', shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
-  cardSelected: { backgroundColor: '#FDECE4', borderColor: theme.accent, borderWidth: 1.5 },
-  thumb: { width: 72, height: 72, borderRadius: 12, backgroundColor: theme.surface },
-  cardBody: { flex: 1, justifyContent: 'center', gap: 3 },
-  cardTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  cardTitle: { flex: 1, fontSize: 14, fontWeight: '800', color: '#3E2723' },
-  bookmarkBtn: { width: 26, height: 26, borderRadius: 99, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surface },
-  bookmarkBtnActive: { backgroundColor: theme.accent },
-  bookmarkIcon: { fontSize: 13, color: theme.muted },
-  bookmarkIconActive: { color: '#FFFFFF' },
-  cardBranch: { fontSize: 12, color: theme.muted },
-  cardMeta: { fontSize: 12, fontWeight: '700', color: theme.ink },
-  mapContainer: { flex: 1, position: 'relative' },
-  floatingCategoriesWrap: { position: 'absolute', top: 14, left: 16, right: 16, alignItems: 'center', pointerEvents: 'box-none' },
-  floatingCategories: { flexDirection: 'row', gap: 8, backgroundColor: 'rgba(255,255,255,0.96)', padding: 6, borderRadius: 999, borderWidth: 1, borderColor: theme.border, shadowColor: '#3E2723', shadowOpacity: 0.12, shadowRadius: 14, shadowOffset: { width: 0, height: 4 } },
-  catPill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
-  catPillActive: { backgroundColor: theme.accent },
-  catPillText: { fontSize: 13, fontWeight: '700', color: '#3E2723' },
-  catPillTextActive: { color: '#FFFFFF' },
-  floatingCard: { position: 'absolute', left: 18, right: 72, bottom: 18, maxWidth: 440, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFFFF', borderRadius: 20, padding: 12, borderWidth: 1.5, borderColor: theme.border, shadowColor: '#3E2723', shadowOpacity: 0.16, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } },
-  floatingThumb: { width: 66, height: 66, borderRadius: 14, backgroundColor: theme.surface },
-  floatingInfo: { flex: 1, gap: 2 },
-  floatingTitle: { fontSize: 15, fontWeight: '800', color: '#3E2723' },
-  floatingMeta: { fontSize: 12, fontWeight: '700', color: theme.accent },
-  floatingSub: { fontSize: 12, color: theme.muted },
-  mapsBtn: { backgroundColor: theme.accent, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999 },
-  mapsBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 13 },
-  lockedBadge: { backgroundColor: '#F4EFE9', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 999 },
-  lockedText: { color: theme.warn, fontWeight: '700', fontSize: 11 },
-  emptyBox: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 24, alignItems: 'center', gap: 10, borderWidth: 1, borderColor: theme.border },
-  emptyTitle: { fontSize: 14, fontWeight: '700', color: theme.ink },
-  resetBtn: { backgroundColor: theme.accent, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999 },
-  resetBtnText: { color: '#FFFFFF', fontWeight: '700' },
+  page: { flex: 1, backgroundColor: theme.background },
+  header: { height: 72, backgroundColor: theme.background, borderBottomWidth: 1, borderBottomColor: theme.border, paddingHorizontal: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', zIndex: 40 },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 28 },
+  logoWrap: { width: 185, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  logoText: { fontSize: 28, fontWeight: '700', color: theme.textPrimary, letterSpacing: -0.6, fontFamily: 'Be Vietnam Pro' },
+  logoPin: { width: 22, height: 22, borderRadius: 11, backgroundColor: theme.primary, alignItems: 'center', justifyContent: 'center' },
+  logoPinInner: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#FFFFFF' },
+  navRow: { flexDirection: 'row', alignItems: 'center', gap: 28 },
+  navItem: { height: 72, justifyContent: 'center', position: 'relative' },
+  navText: { fontSize: 15, fontWeight: '500', color: theme.textSecondary, fontFamily: 'Be Vietnam Pro' },
+  navTextActive: { color: theme.primary, fontWeight: '600' },
+  navUnderline: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 3.5, borderRadius: 99, backgroundColor: theme.primary },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  cityWrap: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  cityText: { fontSize: 15, fontWeight: '600', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
+  headerDivider: { width: 1, height: 22, backgroundColor: theme.border },
+  userWrap: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: theme.surfaceSelected },
+  userName: { fontSize: 14, fontWeight: '600', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
+  main: { flex: 1 },
+  mainDesktop: { flexDirection: 'row', height: 'calc(100dvh - 72px)' as never },
+  sidebar: { width: 'clamp(360px, 27.5vw, 455px)' as never, height: '100%', backgroundColor: theme.background, borderRightWidth: 1, borderRightColor: theme.border, paddingHorizontal: 22, paddingTop: 14, gap: 14, zIndex: 30 },
+  sidebarTablet: { width: 340 },
+  heroHeading: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', minHeight: 106 },
+  heroScriptWrap: { paddingBottom: 8 },
+  catPeekHero: { width: 126, height: 102 },
+  clearBtn: { padding: 4 },
+  dropdownRow: { flexDirection: 'row', gap: 12, zIndex: 35 },
+  dropdownWrap: { flex: 1, position: 'relative' },
+  dropdownBtn: { height: 48, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, borderRadius: 16, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  dropdownBtnActive: { borderColor: theme.primary, backgroundColor: theme.surfaceHover },
+  dropdownLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
+  dropdownLabel: { fontSize: 14, fontWeight: '500', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
+  dropdownMenu: { position: 'absolute', top: 54, left: 0, right: 0, backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderColor: theme.border, padding: 6, shadowColor: '#5B3014', shadowOpacity: 0.12, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, zIndex: 50 },
+  dropdownOption: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10 },
+  dropdownOptionActive: { backgroundColor: theme.surfaceSelected },
+  dropdownOptionText: { fontSize: 14, color: theme.textPrimary, fontWeight: '500', fontFamily: 'Be Vietnam Pro' },
+  advFilterRow: { flexDirection: 'row', gap: 8 },
+  advPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border },
+  advPillActive: { backgroundColor: theme.surfaceSelected, borderColor: theme.primary },
+  advPillText: { fontSize: 13, fontWeight: '500', color: theme.textSecondary, fontFamily: 'Be Vietnam Pro' },
+  advPillTextActive: { color: theme.primary, fontWeight: '600' },
+  listHeadingRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 2 },
+  listHeading: { fontSize: 22, fontWeight: '700', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
+  listCount: { fontSize: 13, color: theme.textSecondary, fontWeight: '500' },
+  savedNote: { fontSize: 12, color: theme.textSecondary, backgroundColor: theme.surface, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: theme.border },
+  bookmarkBtn: { padding: 4 },
+  emptyBox: { alignItems: 'center', paddingVertical: 28, gap: 10 },
+  emptyCat: { width: 84, height: 84 },
+  emptyTitle: { fontSize: 15, fontWeight: '600', color: theme.textPrimary, textAlign: 'center', fontFamily: 'Be Vietnam Pro' },
+  resetBtn: { backgroundColor: theme.primary, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999 },
+  resetBtnText: { color: '#FFFFFF', fontWeight: '600', fontSize: 14 },
+  mapStage: { flex: 1, position: 'relative' },
+  mobileSearchFloat: { position: 'absolute', top: 14, left: 12, right: 12, height: 48, borderRadius: 24, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 8, zIndex: 30, shadowColor: '#5B3014', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
+  mobileSearchInput: { flex: 1, fontSize: 14, color: theme.textPrimary },
+  mobilePopupCard: { position: 'absolute', left: 12, right: 12, bottom: 16, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderRadius: 20, padding: 12, borderWidth: 1, borderColor: theme.border, zIndex: 30, shadowColor: '#5B3014', shadowOpacity: 0.16, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } },
+  mobilePopupImg: { width: 88, height: 76, borderRadius: 14 },
+  mobilePopupInfo: { flex: 1, gap: 4 },
+  mobilePopupTitle: { fontSize: 16, fontWeight: '700', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
+  mobilePopupMeta: { fontSize: 13, color: theme.textSecondary },
+  mobileDetailBtn: { alignSelf: 'flex-start', backgroundColor: theme.primary, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, marginTop: 2 },
+  mobileDetailBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
+  mobileSheet: { flex: 1, backgroundColor: theme.background },
+  mobileProfile: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 8, backgroundColor: theme.background },
+  mobileProfileAvatar: { width: 76, height: 76, borderRadius: 38 },
+  mobileProfileName: { fontSize: 20, fontWeight: '700', color: theme.textPrimary },
+  mobileProfileSub: { fontSize: 14, color: theme.textSecondary },
+  mobileProfileHint: { fontSize: 13, color: theme.textSecondary, textAlign: 'center', marginTop: 8 },
+  bottomNav: { height: 62, backgroundColor: theme.surface, borderTopWidth: 1, borderTopColor: theme.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
+  bottomNavBtn: { alignItems: 'center', justifyContent: 'center', gap: 3, flex: 1, height: '100%' },
+  bottomNavText: { fontSize: 11, fontWeight: '500', color: theme.textSecondary },
+  bottomNavTextActive: { color: theme.primary, fontWeight: '600' },
 });

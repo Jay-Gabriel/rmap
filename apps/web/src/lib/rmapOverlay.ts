@@ -33,6 +33,12 @@ export interface RMapOverlayController {
   destroy: () => void;
 }
 
+interface OverlayItem {
+  el: HTMLElement;
+  coords: [number, number];
+  anchorOffsetY: string;
+}
+
 const IMAGE_CACHE = new Map<string, HTMLImageElement>();
 
 function getAssetUrl(key: string): string {
@@ -68,13 +74,12 @@ export function mountRMapOverlay(
   const sheet = document.createElement('style');
   sheet.textContent = `
     #art{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-    .pic{position:absolute;transform:translate(-50%,-80%);filter:drop-shadow(0 3px 2px rgba(100,54,24,0.14));will-change:left,top}
+    .pic{position:absolute;left:0;top:0;filter:drop-shadow(0 3px 2px rgba(100,54,24,0.14));will-change:transform}
     .pic img{width:100%;display:block;user-select:none}
     .spot{border:0;padding:0;background:none;cursor:pointer;pointer-events:auto}
     .spot span{position:absolute;top:92%;left:50%;transform:translateX(-50%);white-space:nowrap;max-width:185px;text-overflow:ellipsis;overflow:hidden;background:#FFFCF7;border:1px solid #EDDFD2;border-radius:16px;padding:3px 9px;font:600 11.5px "Be Vietnam Pro",system-ui,sans-serif;color:#472313;box-shadow:0 2px 8px rgba(91,48,20,0.08)}
     .spot:hover span{background:#FFE3D5}
-    .cat{transform:translate(-50%,-60%);transition:left .38s cubic-bezier(0.22,1,0.36,1),top .38s cubic-bezier(0.22,1,0.36,1)}
-    .paws{transform:translate(-50%,-50%);opacity:.78;transition:left .38s cubic-bezier(0.22,1,0.36,1),top .38s cubic-bezier(0.22,1,0.36,1)}
+    .paws{opacity:.78}
   `;
 
   const art = document.createElement('div');
@@ -97,25 +102,22 @@ export function mountRMapOverlay(
 
   let cat: [number, number] = options.cat ?? [map.getCenter().lng, map.getCenter().lat];
   let placeCoords: [number, number][] = options.placeCoords ?? [];
-  let points: [HTMLElement, [number, number]][] = [];
+  const itemsById = new Map<string, OverlayItem>();
+  const verifiedTreeCells = new Map<string, boolean>();
   let disposed = false;
-  let moveRaf = 0;
 
   const project = (p: [number, number]) => map.project(p);
 
-  function updatePositions() {
-    moveRaf = 0;
-    if (disposed) return;
-    for (const [el, p] of points) {
-      const a = project(p);
-      el.style.left = `${a.x}px`;
-      el.style.top = `${a.y}px`;
-    }
+  function positionItem(item: OverlayItem) {
+    const a = project(item.coords);
+    item.el.style.transform = `translate3d(${a.x}px, ${a.y}px, 0) translate(-50%, ${item.anchorOffsetY})`;
   }
 
-  function scheduleMove() {
-    if (moveRaf || disposed) return;
-    moveRaf = window.requestAnimationFrame(updatePositions);
+  function updatePositions() {
+    if (disposed) return;
+    for (const item of itemsById.values()) {
+      positionItem(item);
+    }
   }
 
   function getExistingLayers(candidates: string[]): string[] {
@@ -128,8 +130,7 @@ export function mountRMapOverlay(
     const height = host.clientHeight;
     if (width === 0 || height === 0) return;
 
-    art.replaceChildren();
-    points = [];
+    const nextIds = new Set<string>();
     const used: { x: number; y: number; size: number; label: boolean }[] = [];
     const zoom = map.getZoom();
 
@@ -140,16 +141,18 @@ export function mountRMapOverlay(
       }
     }
 
-    function place(
+    function upsert(
+      id: string,
       p: [number, number],
       key: string,
       size: number,
       name: string | null,
       force = false,
       extraClass = '',
+      anchorOffsetY = '-80%',
     ) {
       const a = project(p);
-      if (a.x < -60 || a.x > width + 60 || a.y < -20 || a.y > height + 60) return;
+      if (a.x < -80 || a.x > width + 80 || a.y < -40 || a.y > height + 80) return;
       if (name && used.some((b) => b.label && Math.abs(a.x - b.x) < 155 && Math.abs(a.y - b.y) < 92)) {
         return;
       }
@@ -158,43 +161,53 @@ export function mountRMapOverlay(
       }
 
       used.push({ x: a.x, y: a.y, size, label: Boolean(name) });
-      const el = document.createElement(name ? 'button' : 'div');
-      if (el instanceof HTMLButtonElement) el.type = 'button';
-      el.className = `pic${name ? ' spot' : ''}${extraClass ? ` ${extraClass}` : ''}`;
-      el.style.width = `${Math.round(size)}px`;
+      nextIds.add(id);
 
-      const img = document.createElement('img');
-      img.src = getCachedImageSrc(key);
-      img.alt = name ?? '';
-      el.append(img);
+      let item = itemsById.get(id);
+      if (!item) {
+        const el = document.createElement(name ? 'button' : 'div');
+        if (el instanceof HTMLButtonElement) el.type = 'button';
+        el.className = `pic${name ? ' spot' : ''}${extraClass ? ` ${extraClass}` : ''}`;
 
-      if (name) {
-        const span = document.createElement('span');
-        span.textContent = name;
-        el.append(span);
-        el.onclick = () => {
-          options.onPlace?.({ name, coordinates: p });
-          cat = p;
-          paint();
-        };
+        const img = document.createElement('img');
+        img.src = getCachedImageSrc(key);
+        img.alt = name ?? '';
+        el.append(img);
+
+        if (name) {
+          const span = document.createElement('span');
+          span.textContent = name;
+          el.append(span);
+          el.onclick = () => {
+            options.onPlace?.({ name, coordinates: p });
+            cat = p;
+            paint();
+          };
+        }
+
+        art.append(el);
+        item = { el, coords: p, anchorOffsetY };
+        itemsById.set(id, item);
       }
 
-      art.append(el);
-      points.push([el, p]);
+      item.coords = p;
+      item.anchorOffsetY = anchorOffsetY;
+      item.el.style.width = `${Math.round(size)}px`;
+      positionItem(item);
     }
 
     if (flags.kitty) {
       const c = project(cat);
       const catAnchor = map.unproject([c.x - 56, c.y + 18]);
       const pawsAnchor = map.unproject([c.x - 16, c.y + 30]);
-      place([catAnchor.lng, catAnchor.lat], 'run', 56, null, true, 'cat');
-      place([pawsAnchor.lng, pawsAnchor.lat], 'paws', 38, null, true, 'paws');
+      upsert('kitty-cat', [catAnchor.lng, catAnchor.lat], 'run', 56, null, true, 'cat', '-60%');
+      upsert('kitty-paws', [pawsAnchor.lng, pawsAnchor.lat], 'paws', 38, null, true, 'paws', '-50%');
     }
 
     if (flags.land && zoom >= 12) {
       const landmarkScale = Math.min(132, Math.max(82, width * 0.095)) * Math.min(1, zoom / 14);
       for (const [lng, lat, key, name] of landmarks) {
-        place([lng, lat], key, landmarkScale, name, false);
+        upsert(`lm:${key}`, [lng, lat], key, landmarkScale, name, false);
       }
 
       if (map.getLayer('rmap-local-poi')) {
@@ -209,13 +222,13 @@ export function mountRMapOverlay(
           if (landmarks.some(([a, b]) => Math.hypot(a - coords[0], b - coords[1]) < 0.0017)) continue;
           const proj = project(coords);
           if (used.some((u) => Math.hypot(u.x - proj.x, u.y - proj.y) < 185)) continue;
-          place(coords, 'building', 62, label, false);
+          upsert(`poi:${label}:${coords[0].toFixed(4)}`, coords, 'building', 62, label, false);
           if (++count >= maxGeneric) break;
         }
       }
     }
 
-    if (flags.trees && zoom >= 11.5) {
+    if (flags.trees && zoom >= 12) {
       const greenLayers = getExistingLayers(['green', 'trees', 'garden']);
       const blockerLayers = getExistingLayers([
         'river',
@@ -227,49 +240,59 @@ export function mountRMapOverlay(
 
       if (greenLayers.length > 0) {
         const bounds = map.getBounds();
-        const stepDeg = zoom >= 15.5 ? 0.00075 : zoom >= 14 ? 0.0011 : 0.0018;
+        const stepDeg = 0.0014;
         const startX = Math.floor(bounds.getWest() / stepDeg);
         const endX = Math.ceil(bounds.getEast() / stepDeg);
         const startY = Math.floor(bounds.getSouth() / stepDeg);
         const endY = Math.ceil(bounds.getNorth() / stepDeg);
 
-        let treeCount = 0;
-        const maxTrees = 90;
-
-        for (let ix = startX; ix <= endX && treeCount < maxTrees; ix++) {
-          for (let iy = startY; iy <= endY && treeCount < maxTrees; iy++) {
+        for (let ix = startX; ix <= endX; ix++) {
+          for (let iy = startY; iy <= endY; iy++) {
+            const cellKey = `${ix}:${iy}`;
             const h1 = hashGrid(ix, iy);
             const h2 = hashGrid(ix + 19, iy + 37);
             const lng = (ix + 0.18 + h1 * 0.64) * stepDeg;
             const lat = (iy + 0.18 + h2 * 0.64) * stepDeg;
             const pt = project([lng, lat]);
-            if (pt.x < 16 || pt.x > width - 16 || pt.y < 24 || pt.y > height - 16) continue;
+            if (pt.x < 12 || pt.x > width - 12 || pt.y < 18 || pt.y > height - 12) continue;
 
-            const inGreen = map.queryRenderedFeatures([pt.x, pt.y], { layers: greenLayers }).length > 0;
-            if (!inGreen) continue;
-
-            if (blockerLayers.length > 0) {
-              const hitBlocker =
-                map.queryRenderedFeatures(
-                  [
-                    [pt.x - 10, pt.y - 10],
-                    [pt.x + 10, pt.y + 10],
-                  ],
-                  { layers: blockerLayers },
-                ).length > 0;
-              if (hitBlocker) continue;
+            let valid = verifiedTreeCells.get(cellKey);
+            if (valid === undefined) {
+              const inGreen = map.queryRenderedFeatures([pt.x, pt.y], { layers: greenLayers }).length > 0;
+              if (!inGreen) {
+                valid = false;
+              } else if (blockerLayers.length > 0) {
+                const hitBlocker =
+                  map.queryRenderedFeatures(
+                    [
+                      [pt.x - 10, pt.y - 10],
+                      [pt.x + 10, pt.y + 10],
+                    ],
+                    { layers: blockerLayers },
+                  ).length > 0;
+                valid = !hitBlocker;
+              } else {
+                valid = true;
+              }
+              verifiedTreeCells.set(cellKey, valid);
             }
+
+            if (!valid) continue;
 
             const isBlossom = h1 > 0.84;
             const treeSize = (zoom >= 15 ? 42 : 34) + Math.round(h2 * 10);
-            place([lng, lat], isBlossom ? 'blossom' : 'tree', treeSize, null, false);
-            treeCount++;
+            upsert(`tree:${cellKey}`, [lng, lat], isBlossom ? 'blossom' : 'tree', treeSize, null, false);
           }
         }
       }
     }
 
-    updatePositions();
+    for (const [id, item] of itemsById.entries()) {
+      if (!nextIds.has(id)) {
+        item.el.remove();
+        itemsById.delete(id);
+      }
+    }
   }
 
   function handleClick(e: { lngLat: { toArray: () => number[] }; originalEvent?: Event }) {
@@ -282,7 +305,7 @@ export function mountRMapOverlay(
   }
 
   map.on('idle', paint);
-  map.on('move', scheduleMove);
+  map.on('move', updatePositions);
   map.on('resize', paint);
   map.on('click', handleClick);
   paint();
@@ -302,13 +325,13 @@ export function mountRMapOverlay(
     },
     destroy() {
       disposed = true;
-      if (moveRaf) window.cancelAnimationFrame(moveRaf);
       map.off('idle', paint);
-      map.off('move', scheduleMove);
+      map.off('move', updatePositions);
       map.off('resize', paint);
       map.off('click', handleClick);
       host.remove();
-      points = [];
+      itemsById.clear();
+      verifiedTreeCells.clear();
     },
   };
 }

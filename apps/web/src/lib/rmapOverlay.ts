@@ -112,7 +112,7 @@ export function mountRMapOverlay(
     if (disposed || !ready) return;
     const zoom = map.getZoom();
 
-    if (flags.land && zoom >= 13.4 && map.getLayer('rmap-local-poi') && genericPoiFeatures.length < 24) {
+    if (flags.land && zoom >= 13.8 && map.getLayer('rmap-local-poi') && genericPoiFeatures.length < 6) {
       let added = false;
       for (const f of map.queryRenderedFeatures({ layers: ['rmap-local-poi'] })) {
         if (f.geometry.type !== 'Point') continue;
@@ -120,7 +120,7 @@ export function mountRMapOverlay(
         const props = f.properties as Record<string, unknown> | undefined;
         const label = String(props?.['name:vi'] ?? props?.name ?? '').trim();
         if (!label) continue;
-        if (landmarks.some(([a, b]) => Math.hypot(a - coords[0], b - coords[1]) < 0.002)) continue;
+        if (landmarks.some(([a, b]) => Math.hypot(a - coords[0], b - coords[1]) < 0.0025)) continue;
         const key = `${label}:${coords[0].toFixed(3)}:${coords[1].toFixed(3)}`;
         if (addedPoiKeys.has(key)) continue;
         addedPoiKeys.add(key);
@@ -130,7 +130,7 @@ export function mountRMapOverlay(
           properties: { icon: 'rmap-building', name: label, priority: 0 },
         });
         added = true;
-        if (genericPoiFeatures.length >= 24) break;
+        if (genericPoiFeatures.length >= 6) break;
       }
       if (added) {
         const src = map.getSource(SRC_LANDMARKS) as GeoJSONSource | undefined;
@@ -257,7 +257,7 @@ export function mountRMapOverlay(
         layout: {
           visibility: flags.trees ? 'visible' : 'none',
           'icon-image': ['get', 'icon'],
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.24, 15, 0.36, 17, 0.46],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.18, 15, 0.26, 17, 0.34],
           'icon-anchor': 'bottom',
           'icon-allow-overlap': false,
           'icon-padding': 4,
@@ -280,7 +280,17 @@ export function mountRMapOverlay(
         layout: {
           visibility: flags.land ? 'visible' : 'none',
           'icon-image': ['get', 'icon'],
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.22, 13.5, 0.34, 15, 0.44, 17, 0.56],
+          'icon-size': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            11,
+            ['case', ['==', ['get', 'priority'], 1], 0.16, 0.1],
+            14,
+            ['case', ['==', ['get', 'priority'], 1], 0.28, 0.16],
+            16.5,
+            ['case', ['==', ['get', 'priority'], 1], 0.38, 0.22],
+          ],
           'icon-anchor': 'bottom',
           'icon-allow-overlap': false,
           'icon-padding': 6,
@@ -314,7 +324,7 @@ export function mountRMapOverlay(
         layout: {
           visibility: flags.kitty ? 'visible' : 'none',
           'icon-image': ['get', 'icon'],
-          'icon-size': ['match', ['get', 'icon'], 'rmap-run', 0.42, 0.3],
+          'icon-size': ['match', ['get', 'icon'], 'rmap-run', 0.34, 0.24],
           'icon-anchor': 'center',
           'icon-allow-overlap': true,
         },

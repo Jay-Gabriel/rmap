@@ -45,7 +45,7 @@ export function OnekoCat() {
     nekoEl.style.position = 'fixed';
     nekoEl.style.pointerEvents = 'none';
     nekoEl.style.imageRendering = 'pixelated';
-    nekoEl.style.transform = 'scale(1.65)';
+    nekoEl.style.transform = 'scale(1.25)';
     nekoEl.style.filter = 'drop-shadow(0 2px 3px rgba(71, 35, 19, 0.28))';
     nekoEl.style.left = `${nekoPosX - 16}px`;
     nekoEl.style.top = `${nekoPosY - 16}px`;

@@ -1,18 +1,18 @@
 import type { GeoJSONSource, Map as MapLibreMap, MapLayerMouseEvent } from 'maplibre-gl';
 
-export type LandmarkEntry = [number, number, string, string];
+export type LandmarkEntry = [number, number, string, string, string];
 
 export const SAIGON_LANDMARKS: LandmarkEntry[] = [
-  [106.698, 10.7725, 'ben-thanh', 'Chợ Bến Thành'],
-  [106.699, 10.7798, 'notre-dame', 'Nhà thờ Đức Bà'],
-  [106.695274, 10.776944, 'palace', 'Dinh Độc Lập'],
-  [106.70444, 10.77167, 'bitexco', 'Bitexco'],
-  [106.7233, 10.7949, 'landmark81', 'Landmark 81'],
-  [106.6907, 10.7884, 'tan-dinh', 'Nhà thờ Tân Định'],
-  [106.703219, 10.7767, 'opera', 'Nhà hát Thành phố'],
-  [106.70096, 10.77662, 'city-hall', 'Trụ sở UBND TP.HCM'],
-  [106.700057, 10.7801355, 'post', 'Bưu điện Thành phố'],
-  [106.7065, 10.7689, 'wharf', 'Bến Nhà Rồng'],
+  [106.698, 10.7725, 'ben-thanh', 'Chợ Bến Thành', 'Biểu tượng thương mại lâu đời ngay trung tâm Quận 1, nổi tiếng ẩm thực đường phố và quà lưu niệm.'],
+  [106.699, 10.7798, 'notre-dame', 'Nhà thờ Đức Bà', 'Công trình kiến trúc gạch đỏ Pháp cổ từ năm 1880, điểm check-in quen thuộc giữa lòng Sài Gòn.'],
+  [106.695274, 10.776944, 'palace', 'Dinh Độc Lập', 'Di tích lịch sử quốc gia với khuôn viên cây xanh rộng lớn ngay trung tâm Quận 1.'],
+  [106.70444, 10.77167, 'bitexco', 'Bitexco', 'Tòa tháp hình búp sen 68 tầng nổi bật ở đường Hải Triều, có đài quan sát Saigon Skydeck.'],
+  [106.7233, 10.7949, 'landmark81', 'Landmark 81', 'Tòa nhà cao nhất Việt Nam bên công viên Vinhomes Central Park ven sông Sài Gòn.'],
+  [106.6907, 10.7884, 'tan-dinh', 'Nhà thờ Tân Định', 'Nhà thờ màu hồng pastel nổi bật trên đường Hai Bà Trưng, xung quanh có nhiều quán ăn ngon.'],
+  [106.703219, 10.7767, 'opera', 'Nhà hát Thành phố', 'Nhà hát kiến trúc cổ điển Pháp tại quảng trường Lam Sơn, trung tâm giao lộ Đồng Khởi – Lê Lợi.'],
+  [106.70096, 10.77662, 'city-hall', 'Trụ sở UBND TP.HCM', 'Công trình kiến trúc lịch sử đầu phố đi bộ Nguyễn Huệ, rực rỡ ánh đèn về đêm.'],
+  [106.700057, 10.7801355, 'post', 'Bưu điện Thành phố', 'Bưu điện cổ mái vòm vàng đặc trưng nằm ngay cạnh Nhà thờ Đức Bà.'],
+  [106.7065, 10.7689, 'wharf', 'Bến Nhà Rồng', 'Di tích lịch sử ven sông Sài Gòn, hiện là Bảo tàng Hồ Chí Minh chi nhánh TP.HCM.'],
 ];
 
 export interface RMapOverlayOptions {
@@ -23,7 +23,7 @@ export interface RMapOverlayOptions {
   cat?: [number, number];
   landmarks?: LandmarkEntry[];
   placeCoords?: [number, number][];
-  onPlace?: (info: { name: string; coordinates: [number, number] }) => void;
+  onPlace?: (info: { name: string; description: string; coordinates: [number, number] }) => void;
 }
 
 export interface RMapOverlayController {
@@ -100,10 +100,10 @@ export function mountRMapOverlay(
   );
 
   function buildLandmarkFeatures(): FeaturePoint[] {
-    const fixed: FeaturePoint[] = landmarks.map(([lng, lat, key, name]) => ({
+    const fixed: FeaturePoint[] = landmarks.map(([lng, lat, key, name, description]) => ({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [lng, lat] },
-      properties: { icon: `rmap-${key}`, name, priority: 1 },
+      properties: { icon: `rmap-${key}`, name, description, priority: 1 },
     }));
     return [...fixed, ...genericPoiFeatures];
   }
@@ -215,12 +215,11 @@ export function mountRMapOverlay(
     const feat = e.features?.[0];
     if (!feat || feat.geometry.type !== 'Point') return;
     const coords = feat.geometry.coordinates as [number, number];
-    const name = String((feat.properties as Record<string, unknown> | undefined)?.name ?? '');
+    const props = feat.properties as Record<string, unknown> | undefined;
+    const name = String(props?.name ?? '');
+    const description = String(props?.description ?? 'Địa điểm nổi bật trong khu vực.');
     if (name) {
-      options.onPlace?.({ name, coordinates: coords });
-      cat = coords;
-      const src = map.getSource(SRC_KITTY) as GeoJSONSource | undefined;
-      src?.setData(buildKittyCollection(cat));
+      options.onPlace?.({ name, description, coordinates: coords });
     }
   }
 
@@ -292,8 +291,9 @@ export function mountRMapOverlay(
             ['case', ['==', ['get', 'priority'], 1], 0.38, 0.22],
           ],
           'icon-anchor': 'bottom',
-          'icon-allow-overlap': false,
-          'icon-padding': 6,
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+          'icon-padding': 4,
           'text-field': ['get', 'name'],
           'text-font': ['Noto Sans Regular'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 14, 12],
@@ -324,9 +324,10 @@ export function mountRMapOverlay(
         layout: {
           visibility: flags.kitty ? 'visible' : 'none',
           'icon-image': ['get', 'icon'],
-          'icon-size': ['match', ['get', 'icon'], 'rmap-run', 0.34, 0.24],
+          'icon-size': ['match', ['get', 'icon'], 'rmap-run', 0.22, 0.16],
           'icon-anchor': 'center',
           'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
         },
       });
     }

@@ -168,23 +168,25 @@ export function injectRmapGlobalStyles() {
         position: absolute;
         bottom: -44px;
         left: 54px;
-        width: 56px;
-        height: 56px;
+        width: 54px;
+        height: 54px;
         pointer-events: none;
-        animation: rmap-cat-bob 2.8s ease-in-out infinite;
       }
       .rmap-pin-paws {
         position: absolute;
-        bottom: -52px;
-        left: 110px;
-        width: 44px;
-        height: 44px;
+        bottom: -50px;
+        left: 108px;
+        width: 42px;
+        height: 42px;
         opacity: 0.72;
         pointer-events: none;
       }
 
       .rmap-cat-hero {
-        animation: rmap-cat-bob 3.4s ease-in-out infinite;
+        transition: transform 200ms ease;
+      }
+      .rmap-cat-hero:hover {
+        transform: translateY(-3px);
       }
 
       .maplibregl-popup.rmap-popup .maplibregl-popup-content {

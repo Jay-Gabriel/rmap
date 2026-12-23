@@ -44,10 +44,16 @@ export function PlaceMap({
   onFallbackList,
 }: PlaceMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const mlRef = useRef<typeof import('maplibre-gl') | null>(null);
   const mapRef = useRef<import('maplibre-gl').Map | null>(null);
-  const markersRef = useRef<import('maplibre-gl').Marker[]>([]);
+  const markersMapRef = useRef<Map<string, import('maplibre-gl').Marker>>(new Map());
   const landmarkMarkersRef = useRef<import('maplibre-gl').Marker[]>([]);
   const popupRef = useRef<import('maplibre-gl').Popup | null>(null);
+  const lastCenteredIdRef = useRef<string | null>(null);
+
+  const callbacksRef = useRef({ onSelectPlace, onToggleSave, onOpenDetail });
+  callbacksRef.current = { onSelectPlace, onToggleSave, onOpenDetail };
+
   const [mapError, setMapError] = useState(false);
   const [mapReady, setMapReady] = useState(false);
 
@@ -60,11 +66,14 @@ export function PlaceMap({
         const customStyle = await buildWatercolorMapStyle();
         if (!active || !containerRef.current || mapRef.current) return;
 
+        mlRef.current = maplibregl;
         const map = new maplibregl.Map({
           container: containerRef.current,
           style: customStyle,
           center: [106.6995, 10.7815],
           zoom: 14.2,
+          antialias: false,
+          maxTileCacheSize: 20,
           attributionControl: { compact: true },
         });
 
@@ -79,7 +88,7 @@ export function PlaceMap({
           for (const lm of LANDMARKS) {
             const el = document.createElement('div');
             el.style.cssText =
-              'padding:4px 10px;border-radius:999px;background:rgba(255,249,241,0.92);border:1px solid #EDDFD2;color:#472313;font:600 11px/1.2 "Be Vietnam Pro",sans-serif;box-shadow:0 3px 10px rgba(91,48,20,0.1);pointer-events:none;white-space:nowrap;';
+              'padding:4px 10px;border-radius:999px;background:rgba(255,249,241,0.92);border:1px solid #EDDFD2;color:#472313;font:600 11px/1.2 "Be Vietnam Pro",sans-serif;pointer-events:none;white-space:nowrap;';
             el.textContent = lm.name;
             const m = new maplibregl.Marker({ element: el, anchor: 'center' })
               .setLngLat([lm.lng, lm.lat])
@@ -98,7 +107,8 @@ export function PlaceMap({
     return () => {
       active = false;
       popupRef.current?.remove();
-      markersRef.current.forEach((m) => m.remove());
+      markersMapRef.current.forEach((m) => m.remove());
+      markersMapRef.current.clear();
       landmarkMarkersRef.current.forEach((m) => m.remove());
       mapRef.current?.remove();
       mapRef.current = null;
@@ -106,23 +116,42 @@ export function PlaceMap({
   }, []);
 
   useEffect(() => {
-    async function syncMarkersAndPopup() {
-      const map = mapRef.current;
-      if (!map || !mapReady) return;
-      const maplibregl = await import('maplibre-gl');
+    const map = mapRef.current;
+    const maplibregl = mlRef.current;
+    if (!map || !maplibregl || !mapReady) return;
 
-      markersRef.current.forEach((m) => m.remove());
-      markersRef.current = [];
-      popupRef.current?.remove();
-      popupRef.current = null;
+    const currentIds = new Set(places.map((p) => p.id));
+    for (const [id, marker] of markersMapRef.current.entries()) {
+      if (!currentIds.has(id)) {
+        marker.remove();
+        markersMapRef.current.delete(id);
+      }
+    }
 
-      const catJumpUri = resolveAssetUri(catJumpAsset);
-      const catPawsUri = resolveAssetUri(catPawsAsset);
+    const catJumpUri = resolveAssetUri(catJumpAsset);
+    const catPawsUri = resolveAssetUri(catPawsAsset);
 
-      for (const place of places) {
-        const isSelected = place.id === selectedId;
+    for (const place of places) {
+      const isSelected = place.id === selectedId;
+      let marker = markersMapRef.current.get(place.id);
+      if (!marker) {
         const el = document.createElement('div');
-        el.className = `rmap-pin-container ${isSelected ? 'is-selected' : ''}`;
+        el.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          callbacksRef.current.onSelectPlace(place.id);
+        });
+        marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+          .setLngLat([place.lng, place.lat])
+          .addTo(map);
+        markersMapRef.current.set(place.id, marker);
+      }
+
+      const el = marker.getElement();
+      const targetClass = `rmap-pin-container ${isSelected ? 'is-selected' : ''}`;
+      if (el.dataset.selected !== String(isSelected)) {
+        el.dataset.selected = String(isSelected);
+        el.className = targetClass;
+        el.style.zIndex = isSelected ? '30' : '10';
         el.innerHTML = `
           ${
             isSelected
@@ -142,72 +171,68 @@ export function PlaceMap({
           ${isSelected && catJumpUri ? `<img class="rmap-pin-cat" src="${catJumpUri}" alt="" />` : ''}
           ${isSelected && catPawsUri ? `<img class="rmap-pin-paws" src="${catPawsUri}" alt="" />` : ''}
         `;
-
-        el.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          onSelectPlace(place.id);
-        });
-
-        const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
-          .setLngLat([place.lng, place.lat])
-          .addTo(map);
-        marker.getElement().style.zIndex = isSelected ? '30' : '10';
-        markersRef.current.push(marker);
-      }
-
-      const activePlace = places.find((p) => p.id === selectedId);
-      if (activePlace) {
-        map.easeTo({
-          center: [activePlace.lng, activePlace.lat],
-          duration: 360,
-        });
-
-        if (!isMobile) {
-          const isSaved = Boolean(saved[activePlace.id]);
-          const popupEl = document.createElement('div');
-          popupEl.className = 'rmap-popup-card';
-          popupEl.innerHTML = `
-            <img src="${activePlace.coverImageUrl}" alt="${activePlace.name}" style="width:152px;height:118px;border-radius:16px;object-fit:cover;flex-shrink:0;" />
-            <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;">
-              <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
-                <div style="font-size:18px;font-weight:700;color:#472313;line-height:1.25;">${activePlace.name}</div>
-                <button data-action="save" aria-label="Lưu quán" style="border:none;background:transparent;cursor:pointer;padding:2px;color:${isSaved ? '#FF6545' : '#846858'};">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="${isSaved ? '#FF6545' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
-                </button>
-              </div>
-              <div style="font-size:14px;color:#846858;font-weight:500;">${getReviewerCount(activePlace)} người review · ${activePlace.videoCards.length} video</div>
-              <div style="margin-top:4px;">
-                <button data-action="detail" style="border:none;background:#FF6545;color:#FFFFFF;font:600 14px/1 'Be Vietnam Pro',sans-serif;padding:11px 18px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">Xem chi tiết ›</button>
-              </div>
-            </div>
-          `;
-
-          popupEl.querySelector('[data-action="save"]')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            onToggleSave(activePlace.id);
-          });
-          popupEl.querySelector('[data-action="detail"]')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            onOpenDetail(activePlace);
-          });
-
-          const popup = new maplibregl.Popup({
-            className: 'rmap-popup',
-            closeButton: false,
-            closeOnClick: false,
-            offset: 66,
-            maxWidth: '460px',
-          })
-            .setLngLat([activePlace.lng, activePlace.lat])
-            .setDOMContent(popupEl)
-            .addTo(map);
-          popupRef.current = popup;
-        }
       }
     }
+  }, [places, selectedId, mapReady]);
 
-    void syncMarkersAndPopup();
-  }, [places, selectedId, saved, isMobile, mapReady, onSelectPlace, onToggleSave, onOpenDetail]);
+  useEffect(() => {
+    const map = mapRef.current;
+    const maplibregl = mlRef.current;
+    if (!map || !maplibregl || !mapReady) return;
+
+    popupRef.current?.remove();
+    popupRef.current = null;
+
+    const activePlace = places.find((p) => p.id === selectedId);
+    if (!activePlace) return;
+
+    if (lastCenteredIdRef.current !== activePlace.id) {
+      lastCenteredIdRef.current = activePlace.id;
+      map.easeTo({ center: [activePlace.lng, activePlace.lat], duration: 300 });
+    }
+
+    if (isMobile) return;
+
+    const isSaved = Boolean(saved[activePlace.id]);
+    const popupEl = document.createElement('div');
+    popupEl.className = 'rmap-popup-card';
+    popupEl.innerHTML = `
+      <img src="${activePlace.coverImageUrl}" alt="${activePlace.name}" style="width:152px;height:118px;border-radius:16px;object-fit:cover;flex-shrink:0;" />
+      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+          <div style="font-size:18px;font-weight:700;color:#472313;line-height:1.25;">${activePlace.name}</div>
+          <button data-action="save" aria-label="Lưu quán" style="border:none;background:transparent;cursor:pointer;padding:2px;color:${isSaved ? '#FF6545' : '#846858'};">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="${isSaved ? '#FF6545' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+          </button>
+        </div>
+        <div style="font-size:14px;color:#846858;font-weight:500;">${getReviewerCount(activePlace)} người review · ${activePlace.videoCards.length} video</div>
+        <div style="margin-top:4px;">
+          <button data-action="detail" style="border:none;background:#FF6545;color:#FFFFFF;font:600 14px/1 'Be Vietnam Pro',sans-serif;padding:11px 18px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">Xem chi tiết ›</button>
+        </div>
+      </div>
+    `;
+
+    popupEl.querySelector('[data-action="save"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      callbacksRef.current.onToggleSave(activePlace.id);
+    });
+    popupEl.querySelector('[data-action="detail"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      callbacksRef.current.onOpenDetail(activePlace);
+    });
+
+    const popup = new maplibregl.Popup({
+      className: 'rmap-popup',
+      closeButton: false,
+      closeOnClick: false,
+      offset: 66,
+      maxWidth: '460px',
+    })
+      .setLngLat([activePlace.lng, activePlace.lat])
+      .setDOMContent(popupEl)
+      .addTo(map);
+    popupRef.current = popup;
+  }, [places, selectedId, saved, isMobile, mapReady]);
 
   function handleZoom(delta: number) {
     const map = mapRef.current;
@@ -218,7 +243,7 @@ export function PlaceMap({
   function handleRecenter() {
     const map = mapRef.current;
     if (!map) return;
-    map.easeTo({ center: [106.6995, 10.7815], zoom: 14.2, duration: 380 });
+    map.easeTo({ center: [106.6995, 10.7815], zoom: 14.2, duration: 350 });
   }
 
   if (mapError) {

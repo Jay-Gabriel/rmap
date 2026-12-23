@@ -22,7 +22,7 @@ type NavTab = 'explore' | 'collections' | 'saved';
 type MobileTab = 'map' | 'list' | 'saved' | 'profile';
 type PriceFilter = 'all' | 'under60' | 'under100';
 
-const catPeekImg = require('../assets/chibi/cat-peek.png');
+const titleCatImg = require('../assets/chibi/title-cat.png');
 const catJumpImg = require('../assets/chibi/cat-jump.png');
 const reviewerAvatarUrl = 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&q=80';
 
@@ -97,30 +97,7 @@ export default function HomeScreen() {
   const sidebarContent = (
     <View style={[styles.sidebar, isTablet && styles.sidebarTablet]}>
       <View style={styles.heroHeading}>
-        <View style={styles.heroScriptWrap}>
-          <svg viewBox="0 0 240 76" width="218" height="68" aria-label="Nay đi đâu?">
-            <text
-              x="4"
-              y="46"
-              fill="#472313"
-              fontFamily="'Playwrite VN', 'Dancing Script', cursive"
-              fontSize="27"
-              fontWeight="400"
-            >
-              Nay đi đâu?
-            </text>
-            <path
-              d="M8 62 C 58 55, 128 53, 198 58"
-              stroke="#FFCA28"
-              strokeWidth="5"
-              strokeLinecap="round"
-              fill="none"
-            />
-          </svg>
-        </View>
-        <div className="rmap-cat-hero" style={{ display: 'flex', alignItems: 'flex-end' }}>
-          <Image source={catPeekImg} style={styles.catPeekHero} resizeMode="contain" />
-        </div>
+        <Image source={titleCatImg} style={styles.titleCatImg} resizeMode="contain" />
       </View>
 
       <div className="rmap-search-wrap" style={webSearchWrapStyle}>
@@ -313,10 +290,8 @@ export default function HomeScreen() {
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <View style={styles.logoWrap}>
-              <Text style={styles.logoText}>
-                R<Text style={styles.logoAccent}>Map</Text>
-              </Text>
-              <svg width="26" height="30" viewBox="0 0 26 30" fill="none" aria-hidden="true">
+              <Text style={styles.logoText}>RMap</Text>
+              <svg width="24" height="28" viewBox="0 0 26 30" fill="none" aria-hidden="true">
                 <path
                   d="M13 1C6.925 1 2 5.925 2 12C2 19.6 11.4 27.6 12.2 28.28C12.66 28.67 13.34 28.67 13.8 28.28C14.6 27.6 24 19.6 24 12C24 5.925 19.075 1 13 1Z"
                   fill="#FF6545"
@@ -480,7 +455,6 @@ const styles = StyleSheet.create({
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 28 },
   logoWrap: { width: 185, flexDirection: 'row', alignItems: 'center', gap: 6 },
   logoText: { fontSize: 27, fontWeight: '700', color: theme.textPrimary, letterSpacing: -0.7, fontFamily: 'Be Vietnam Pro' },
-  logoAccent: { color: theme.primary },
   navRow: { flexDirection: 'row', alignItems: 'center', gap: 28 },
   navItem: { height: 72, justifyContent: 'center', position: 'relative' },
   navText: { fontSize: 15, fontWeight: '500', color: theme.textSecondary, fontFamily: 'Be Vietnam Pro' },
@@ -497,9 +471,8 @@ const styles = StyleSheet.create({
   mainDesktop: { flexDirection: 'row', height: 'calc(100dvh - 72px)' as never },
   sidebar: { width: 'clamp(360px, 27.5vw, 455px)' as never, height: '100%', backgroundColor: theme.background, borderRightWidth: 1, borderRightColor: theme.border, paddingHorizontal: 22, paddingTop: 14, gap: 14, zIndex: 30 },
   sidebarTablet: { width: 340 },
-  heroHeading: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', minHeight: 106 },
-  heroScriptWrap: { paddingBottom: 8 },
-  catPeekHero: { width: 126, height: 102 },
+  heroHeading: { width: '100%', height: 108, justifyContent: 'center', alignItems: 'center' },
+  titleCatImg: { width: '100%', height: 104 },
   clearBtn: { padding: 4 },
   dropdownRow: { flexDirection: 'row', gap: 12, zIndex: 35 },
   dropdownWrap: { flex: 1, position: 'relative' },

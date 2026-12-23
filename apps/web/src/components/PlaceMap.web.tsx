@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Crosshair, Minus, Plus } from 'lucide-react';
 import type { Place, SaveKind } from '../data/mockData';
 import { getReviewerCount } from '../data/mockData';
-import { buildWatercolorMapStyle } from '../lib/watercolorMapStyle';
+import { mountRMapOverlay, type RMapOverlayController } from '../lib/rmapOverlay';
 import { theme } from '../theme';
 
 interface PlaceMapProps {
@@ -17,23 +17,148 @@ interface PlaceMapProps {
   onFallbackList: () => void;
 }
 
-const catJumpAsset = require('../../assets/chibi/cat-jump.png');
-const catPawsAsset = require('../../assets/chibi/cat-paws.png');
-
-function resolveAssetUri(asset: number | { uri?: string; default?: string } | string): string {
-  if (typeof asset === 'string') return asset;
-  if (typeof asset === 'object' && asset) {
-    if (typeof asset.uri === 'string') return asset.uri;
-    if (typeof asset.default === 'string') return asset.default;
-  }
-  const resolved = Image.resolveAssetSource(asset as number);
-  return resolved?.uri ?? '';
+function isValidCoord(lat: number, lng: number): boolean {
+  return Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
 }
 
-const LANDMARKS = [
-  { name: 'Chợ Bến Thành', lng: 106.6980, lat: 10.7725 },
-  { name: 'Nhà thờ Đức Bà', lng: 106.6990, lat: 10.7798 },
-];
+function sanitizeImageUrl(url: string): string {
+  if (url.startsWith('https://') || url.startsWith('./') || url.startsWith('/')) return url;
+  return './rmap/assets/building.png';
+}
+
+function createBookmarkSvg(isSaved: boolean): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('width', '18');
+  svg.setAttribute('height', '18');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', isSaved ? '#FF6545' : 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', 'm19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z');
+  svg.appendChild(path);
+  return svg;
+}
+
+function createSparksSvg(): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('class', 'rmap-pin-sparks');
+  svg.setAttribute('width', '32');
+  svg.setAttribute('height', '24');
+  svg.setAttribute('viewBox', '0 0 32 24');
+  svg.setAttribute('fill', 'none');
+  for (const d of ['M5 18L10 6', 'M15 16L22 9', 'M21 21L29 18']) {
+    const p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', d);
+    p.setAttribute('stroke', '#FF6545');
+    p.setAttribute('stroke-width', '3');
+    p.setAttribute('stroke-linecap', 'round');
+    svg.appendChild(p);
+  }
+  return svg;
+}
+
+function buildMarkerDom(place: Place, isSelected: boolean): HTMLDivElement {
+  const wrap = document.createElement('div');
+  wrap.className = `rmap-pin-container ${isSelected ? 'is-selected' : ''}`;
+
+  if (isSelected) {
+    wrap.appendChild(createSparksSvg());
+  }
+
+  const tooltip = document.createElement('div');
+  tooltip.className = 'rmap-pin-tooltip';
+  tooltip.textContent = place.name;
+  wrap.appendChild(tooltip);
+
+  const body = document.createElement('div');
+  body.className = 'rmap-pin-body';
+  const img = document.createElement('img');
+  img.src = sanitizeImageUrl(place.coverImageUrl);
+  img.alt = place.name;
+  img.loading = 'lazy';
+  img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+  body.appendChild(img);
+  wrap.appendChild(body);
+
+  const tail = document.createElement('div');
+  tail.className = 'rmap-pin-tail';
+  wrap.appendChild(tail);
+
+  if (isSelected) {
+    const label = document.createElement('div');
+    label.className = 'rmap-pin-selected-name';
+    label.textContent = place.name;
+    wrap.appendChild(label);
+  }
+
+  return wrap;
+}
+
+function buildPopupDom(
+  place: Place,
+  isSaved: boolean,
+  onSave: () => void,
+  onDetail: () => void,
+): HTMLDivElement {
+  const card = document.createElement('div');
+  card.className = 'rmap-popup-card';
+
+  const img = document.createElement('img');
+  img.src = sanitizeImageUrl(place.coverImageUrl);
+  img.alt = place.name;
+  img.style.cssText = 'width:124px;height:96px;border-radius:14px;object-fit:cover;flex-shrink:0;';
+  card.appendChild(img);
+
+  const right = document.createElement('div');
+  right.style.cssText = 'flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;';
+
+  const top = document.createElement('div');
+  top.style.cssText = 'display:flex;align-items:flex-start;justify-content:space-between;gap:6px;';
+
+  const title = document.createElement('div');
+  title.style.cssText = 'font-size:16px;font-weight:700;color:#472313;line-height:1.25;';
+  title.textContent = place.name;
+  top.appendChild(title);
+
+  const saveBtn = document.createElement('button');
+  saveBtn.type = 'button';
+  saveBtn.setAttribute('aria-label', 'Lưu quán');
+  saveBtn.style.cssText = `border:none;background:transparent;cursor:pointer;padding:2px;color:${isSaved ? '#FF6545' : '#846858'};`;
+  saveBtn.appendChild(createBookmarkSvg(isSaved));
+  saveBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onSave();
+  });
+  top.appendChild(saveBtn);
+  right.appendChild(top);
+
+  const meta = document.createElement('div');
+  meta.style.cssText = 'font-size:13px;color:#846858;font-weight:500;';
+  meta.textContent = `${getReviewerCount(place)} người review · ${place.videoCards.length} video`;
+  right.appendChild(meta);
+
+  const btnWrap = document.createElement('div');
+  btnWrap.style.marginTop = '2px';
+  const detailBtn = document.createElement('button');
+  detailBtn.type = 'button';
+  detailBtn.style.cssText =
+    'border:none;background:#FF6545;color:#FFFFFF;font:600 13px/1 "Be Vietnam Pro",sans-serif;padding:9px 15px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;';
+  detailBtn.textContent = 'Xem chi tiết ›';
+  detailBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onDetail();
+  });
+  btnWrap.appendChild(detailBtn);
+  right.appendChild(btnWrap);
+
+  card.appendChild(right);
+  return card;
+}
 
 export function PlaceMap({
   places,
@@ -48,8 +173,9 @@ export function PlaceMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mlRef = useRef<typeof import('maplibre-gl') | null>(null);
   const mapRef = useRef<import('maplibre-gl').Map | null>(null);
+  const overlayRef = useRef<RMapOverlayController | null>(null);
   const markersMapRef = useRef<Map<string, import('maplibre-gl').Marker>>(new Map());
-  const landmarkMarkersRef = useRef<import('maplibre-gl').Marker[]>([]);
+  const clusterMarkersRef = useRef<import('maplibre-gl').Marker[]>([]);
   const popupRef = useRef<import('maplibre-gl').Popup | null>(null);
   const lastCenteredIdRef = useRef<string | null>(null);
 
@@ -58,6 +184,9 @@ export function PlaceMap({
 
   const [mapError, setMapError] = useState(false);
   const [mapReady, setMapReady] = useState(false);
+  const [zoomTier, setZoomTier] = useState<'near' | 'far'>('near');
+
+  const validPlaces = places.filter((p) => isValidCoord(p.lat, p.lng));
 
   useEffect(() => {
     let active = true;
@@ -65,17 +194,16 @@ export function PlaceMap({
     async function initMap() {
       try {
         const maplibregl = await import('maplibre-gl');
-        const customStyle = await buildWatercolorMapStyle();
         if (!active || !containerRef.current || mapRef.current) return;
 
         mlRef.current = maplibregl;
         const map = new maplibregl.Map({
           container: containerRef.current,
-          style: customStyle,
-          center: [106.6995, 10.7815],
-          zoom: 14.2,
+          style: './rmap/style.json',
+          center: [106.6996, 10.7775],
+          zoom: 14.25,
           antialias: false,
-          maxTileCacheSize: 20,
+          maxTileCacheSize: 24,
           attributionControl: { compact: true },
         });
 
@@ -83,20 +211,19 @@ export function PlaceMap({
           if (e.error && !mapReady) setMapError(true);
         });
 
-        map.on('load', () => {
-          if (!active) return;
-          setMapReady(true);
+        map.on('zoomend', () => {
+          setZoomTier(map.getZoom() < 12.6 ? 'far' : 'near');
+        });
 
-          for (const lm of LANDMARKS) {
-            const el = document.createElement('div');
-            el.style.cssText =
-              'padding:4px 10px;border-radius:999px;background:rgba(255,249,241,0.92);border:1px solid #EDDFD2;color:#472313;font:600 11px/1.2 "Be Vietnam Pro",sans-serif;pointer-events:none;white-space:nowrap;';
-            el.textContent = lm.name;
-            const m = new maplibregl.Marker({ element: el, anchor: 'center' })
-              .setLngLat([lm.lng, lm.lat])
-              .addTo(map);
-            landmarkMarkersRef.current.push(m);
-          }
+        map.once('load', () => {
+          if (!active) return;
+          const initialPlace = validPlaces[0];
+          overlayRef.current = mountRMapOverlay(map, {
+            followClick: false,
+            cat: initialPlace ? [initialPlace.lng, initialPlace.lat] : [106.6996, 10.776],
+            placeCoords: validPlaces.map((p) => [p.lng, p.lat]),
+          });
+          setMapReady(true);
         });
 
         mapRef.current = map;
@@ -111,7 +238,10 @@ export function PlaceMap({
       popupRef.current?.remove();
       markersMapRef.current.forEach((m) => m.remove());
       markersMapRef.current.clear();
-      landmarkMarkersRef.current.forEach((m) => m.remove());
+      clusterMarkersRef.current.forEach((m) => m.remove());
+      clusterMarkersRef.current = [];
+      overlayRef.current?.destroy();
+      overlayRef.current = null;
       mapRef.current?.remove();
       mapRef.current = null;
     };
@@ -122,7 +252,47 @@ export function PlaceMap({
     const maplibregl = mlRef.current;
     if (!map || !maplibregl || !mapReady) return;
 
-    const currentIds = new Set(places.map((p) => p.id));
+    overlayRef.current?.setPlaceCoords(validPlaces.map((p) => [p.lng, p.lat]));
+
+    clusterMarkersRef.current.forEach((m) => m.remove());
+    clusterMarkersRef.current = [];
+
+    if (zoomTier === 'far' && validPlaces.length > 1) {
+      markersMapRef.current.forEach((m) => m.remove());
+      markersMapRef.current.clear();
+
+      const groups: Place[][] = [];
+      for (const p of validPlaces) {
+        const pt = map.project([p.lng, p.lat]);
+        const bucket = groups.find((g) => {
+          const gp = map.project([g[0].lng, g[0].lat]);
+          return Math.hypot(gp.x - pt.x, gp.y - pt.y) < 64;
+        });
+        if (bucket) bucket.push(p);
+        else groups.push([p]);
+      }
+
+      for (const group of groups) {
+        const avgLng = group.reduce((s, p) => s + p.lng, 0) / group.length;
+        const avgLat = group.reduce((s, p) => s + p.lat, 0) / group.length;
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.style.cssText =
+          'width:44px;height:44px;border-radius:999px;border:3px solid #FFFCF7;background:#FF6545;color:#FFFFFF;font:700 14px/1 "Be Vietnam Pro",sans-serif;box-shadow:0 6px 16px rgba(91,48,20,0.22);cursor:pointer;';
+        el.textContent = String(group.length);
+        el.addEventListener('click', () => {
+          map.easeTo({ center: [avgLng, avgLat], zoom: 14.2, duration: 360 });
+        });
+        const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
+          .setLngLat([avgLng, avgLat])
+          .addTo(map);
+        marker.getElement().style.zIndex = '45';
+        clusterMarkersRef.current.push(marker);
+      }
+      return;
+    }
+
+    const currentIds = new Set(validPlaces.map((p) => p.id));
     for (const [id, marker] of markersMapRef.current.entries()) {
       if (!currentIds.has(id)) {
         marker.remove();
@@ -130,10 +300,7 @@ export function PlaceMap({
       }
     }
 
-    const catJumpUri = resolveAssetUri(catJumpAsset);
-    const catPawsUri = resolveAssetUri(catPawsAsset);
-
-    for (const place of places) {
+    for (const place of validPlaces) {
       const isSelected = place.id === selectedId;
       let marker = markersMapRef.current.get(place.id);
       if (!marker) {
@@ -151,31 +318,11 @@ export function PlaceMap({
       const el = marker.getElement();
       if (el.dataset.selected !== String(isSelected)) {
         el.dataset.selected = String(isSelected);
-        el.style.zIndex = isSelected ? '30' : '10';
-        el.innerHTML = `
-          <div class="rmap-pin-container ${isSelected ? 'is-selected' : ''}">
-            ${
-              isSelected
-                ? `<svg class="rmap-pin-sparks" width="32" height="24" viewBox="0 0 32 24" fill="none">
-                    <path d="M5 18L10 6" stroke="#FF6545" stroke-width="3" stroke-linecap="round"/>
-                    <path d="M15 16L22 9" stroke="#FF6545" stroke-width="3" stroke-linecap="round"/>
-                    <path d="M21 21L29 18" stroke="#FF6545" stroke-width="3" stroke-linecap="round"/>
-                  </svg>`
-                : ''
-            }
-            <div class="rmap-pin-tooltip">${place.name}</div>
-            <div class="rmap-pin-body">
-              <img src="${place.coverImageUrl}" alt="${place.name}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;" />
-            </div>
-            <div class="rmap-pin-tail"></div>
-            ${isSelected ? `<div class="rmap-pin-selected-name">${place.name}</div>` : ''}
-            ${isSelected && catJumpUri ? `<img class="rmap-pin-cat" src="${catJumpUri}" alt="" />` : ''}
-            ${isSelected && catPawsUri ? `<img class="rmap-pin-paws" src="${catPawsUri}" alt="" />` : ''}
-          </div>
-        `;
+        el.style.zIndex = isSelected ? '60' : '40';
+        el.replaceChildren(buildMarkerDom(place, isSelected));
       }
     }
-  }, [places, selectedId, mapReady]);
+  }, [validPlaces, selectedId, mapReady, zoomTier]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -185,8 +332,10 @@ export function PlaceMap({
     popupRef.current?.remove();
     popupRef.current = null;
 
-    const activePlace = places.find((p) => p.id === selectedId);
+    const activePlace = validPlaces.find((p) => p.id === selectedId);
     if (!activePlace) return;
+
+    overlayRef.current?.setCat([activePlace.lng, activePlace.lat]);
 
     if (lastCenteredIdRef.current !== activePlace.id) {
       lastCenteredIdRef.current = activePlace.id;
@@ -198,33 +347,12 @@ export function PlaceMap({
 
     if (isMobile) return;
 
-    const isSaved = Boolean(saved[activePlace.id]);
-    const popupEl = document.createElement('div');
-    popupEl.className = 'rmap-popup-card';
-    popupEl.innerHTML = `
-      <img src="${activePlace.coverImageUrl}" alt="${activePlace.name}" style="width:124px;height:96px;border-radius:14px;object-fit:cover;flex-shrink:0;" />
-      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;">
-        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px;">
-          <div style="font-size:16px;font-weight:700;color:#472313;line-height:1.25;">${activePlace.name}</div>
-          <button data-action="save" aria-label="Lưu quán" style="border:none;background:transparent;cursor:pointer;padding:2px;color:${isSaved ? '#FF6545' : '#846858'};">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="${isSaved ? '#FF6545' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
-          </button>
-        </div>
-        <div style="font-size:13px;color:#846858;font-weight:500;">${getReviewerCount(activePlace)} người review · ${activePlace.videoCards.length} video</div>
-        <div style="margin-top:2px;">
-          <button data-action="detail" style="border:none;background:#FF6545;color:#FFFFFF;font:600 13px/1 'Be Vietnam Pro',sans-serif;padding:9px 15px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">Xem chi tiết ›</button>
-        </div>
-      </div>
-    `;
-
-    popupEl.querySelector('[data-action="save"]')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      callbacksRef.current.onToggleSave(activePlace.id);
-    });
-    popupEl.querySelector('[data-action="detail"]')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      callbacksRef.current.onOpenDetail(activePlace);
-    });
+    const popupEl = buildPopupDom(
+      activePlace,
+      Boolean(saved[activePlace.id]),
+      () => callbacksRef.current.onToggleSave(activePlace.id),
+      () => callbacksRef.current.onOpenDetail(activePlace),
+    );
 
     const screenPt = map.project([activePlace.lng, activePlace.lat]);
     const mapWidth = map.getContainer().clientWidth;
@@ -243,7 +371,7 @@ export function PlaceMap({
       .addTo(map);
     popup.getElement().style.zIndex = '100';
     popupRef.current = popup;
-  }, [places, selectedId, saved, isMobile, mapReady]);
+  }, [validPlaces, selectedId, saved, isMobile, mapReady]);
 
   function handleZoom(delta: number) {
     const map = mapRef.current;
@@ -251,10 +379,25 @@ export function PlaceMap({
     map.easeTo({ zoom: map.getZoom() + delta, duration: 220 });
   }
 
-  function handleRecenter() {
+  function handleLocate() {
     const map = mapRef.current;
     if (!map) return;
-    map.easeTo({ center: [106.6995, 10.7815], zoom: 14.2, duration: 350 });
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude } = pos.coords;
+          if (isValidCoord(latitude, longitude)) {
+            map.easeTo({ center: [longitude, latitude], zoom: 15, duration: 420 });
+          }
+        },
+        () => {
+          map.easeTo({ center: [106.6996, 10.7775], zoom: 14.25, duration: 360 });
+        },
+        { timeout: 5000 },
+      );
+      return;
+    }
+    map.easeTo({ center: [106.6996, 10.7775], zoom: 14.25, duration: 360 });
   }
 
   if (mapError) {
@@ -271,17 +414,16 @@ export function PlaceMap({
   return (
     <View style={styles.wrapper}>
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
-      <div className="rmap-paper-grain" />
       <View style={styles.controlsCol}>
-        <Pressable style={styles.ctrlBtn} onPress={handleRecenter}>
+        <Pressable style={styles.ctrlBtn} onPress={handleLocate} accessibilityLabel="Vị trí của tôi">
           <Crosshair size={18} color={theme.textPrimary} strokeWidth={2} />
         </Pressable>
         <View style={styles.zoomGroup}>
-          <Pressable style={styles.zoomBtn} onPress={() => handleZoom(1)}>
+          <Pressable style={styles.zoomBtn} onPress={() => handleZoom(1)} accessibilityLabel="Phóng to">
             <Plus size={18} color={theme.textPrimary} strokeWidth={2} />
           </Pressable>
           <View style={styles.zoomDivider} />
-          <Pressable style={styles.zoomBtn} onPress={() => handleZoom(-1)}>
+          <Pressable style={styles.zoomBtn} onPress={() => handleZoom(-1)} accessibilityLabel="Thu nhỏ">
             <Minus size={18} color={theme.textPrimary} strokeWidth={2} />
           </Pressable>
         </View>
@@ -292,7 +434,7 @@ export function PlaceMap({
 
 const styles = StyleSheet.create({
   wrapper: { flex: 1, position: 'relative', overflow: 'hidden', backgroundColor: theme.mapLand },
-  controlsCol: { position: 'absolute', right: 20, bottom: 38, gap: 10, zIndex: 20 },
+  controlsCol: { position: 'absolute', right: 20, bottom: 38, gap: 10, zIndex: 70 },
   ctrlBtn: { width: 42, height: 42, borderRadius: 999, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, alignItems: 'center', justifyContent: 'center', shadowColor: '#5B3014', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
   zoomGroup: { backgroundColor: theme.surface, borderRadius: 22, borderWidth: 1, borderColor: theme.border, overflow: 'hidden', shadowColor: '#5B3014', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
   zoomBtn: { width: 42, height: 40, alignItems: 'center', justifyContent: 'center' },

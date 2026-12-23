@@ -453,7 +453,7 @@ const webSearchInputStyle: React.CSSProperties = {
 };
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: theme.background },
+  page: { flex: 1, height: '100dvh' as never, width: '100%', backgroundColor: theme.background, overflow: 'hidden' },
   header: { height: 72, backgroundColor: theme.background, borderBottomWidth: 1, borderBottomColor: theme.border, paddingHorizontal: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', zIndex: 40 },
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 28 },
   logoWrap: { width: 185, flexDirection: 'row', alignItems: 'center', gap: 6 },

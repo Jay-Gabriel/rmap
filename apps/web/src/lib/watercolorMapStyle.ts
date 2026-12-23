@@ -15,6 +15,12 @@ const HIDDEN_KEYWORDS = [
   'building_3d',
   'peak',
   'country_other',
+  'neighbourhood',
+  'quarter',
+  'hamlet',
+  'label_other',
+  'place_other',
+  'village',
 ];
 
 const PARK_KEYWORDS = ['park', 'grass', 'wood', 'forest', 'garden', 'green', 'meadow', 'cemetery', 'recreation'];

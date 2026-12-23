@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Crosshair, Minus, Plus } from 'lucide-react';
 import type { Place, SaveKind } from '../data/mockData';
 import { getReviewerCount } from '../data/mockData';
@@ -20,12 +20,14 @@ interface PlaceMapProps {
 const catJumpAsset = require('../../assets/chibi/cat-jump.png');
 const catPawsAsset = require('../../assets/chibi/cat-paws.png');
 
-function resolveAssetUri(asset: unknown): string {
+function resolveAssetUri(asset: number | { uri?: string; default?: string } | string): string {
   if (typeof asset === 'string') return asset;
-  if (asset && typeof asset === 'object' && 'uri' in asset && typeof (asset as { uri: unknown }).uri === 'string') {
-    return (asset as { uri: string }).uri;
+  if (typeof asset === 'object' && asset) {
+    if (typeof asset.uri === 'string') return asset.uri;
+    if (typeof asset.default === 'string') return asset.default;
   }
-  return '';
+  const resolved = Image.resolveAssetSource(asset as number);
+  return resolved?.uri ?? '';
 }
 
 const LANDMARKS = [
@@ -225,7 +227,17 @@ export function PlaceMap({
       className: 'rmap-popup',
       closeButton: false,
       closeOnClick: false,
-      offset: 66,
+      offset: {
+        center: [0, 0],
+        top: [0, 18],
+        bottom: [0, -124],
+        left: [68, -62],
+        right: [-68, -62],
+        'top-left': [48, 12],
+        'top-right': [-48, 12],
+        'bottom-left': [48, -110],
+        'bottom-right': [-48, -110],
+      },
       maxWidth: '460px',
     })
       .setLngLat([activePlace.lng, activePlace.lat])

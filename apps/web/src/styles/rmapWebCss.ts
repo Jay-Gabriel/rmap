@@ -189,6 +189,9 @@ export function injectRmapGlobalStyles() {
         transform: translateY(-3px);
       }
 
+      .maplibregl-popup.rmap-popup {
+        z-index: 60 !important;
+      }
       .maplibregl-popup.rmap-popup .maplibregl-popup-content {
         padding: 0;
         background: transparent;

@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: rmap-postgres
+    environment:
+      POSTGRES_USER: rmap
+      POSTGRES_PASSWORD: rmap_dev_password
+      POSTGRES_DB: rmap
+    ports:
+      - "5432:5432"
+    volumes:
+      - rmap_pg_data:/var/lib/postgresql/data
+      - ./postgres:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rmap -d rmap"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: rmap-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  rmap_pg_data:

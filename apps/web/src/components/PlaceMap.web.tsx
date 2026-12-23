@@ -32,7 +32,7 @@ export function PlaceMap({ places, selectedId, onSelectPlace, onFallbackList }: 
           const style = document.createElement('style');
           style.id = 'rmap-map-theme';
           style.textContent = `
-            .rmap-watercolor-tiles { filter: sepia(28%) saturate(138%) hue-rotate(-10deg) brightness(102%) contrast(95%); }
+            .rmap-watercolor-tiles { filter: sepia(34%) saturate(125%) hue-rotate(-14deg) brightness(104%) contrast(92%); }
             .rmap-pin-wrap { position: relative; display: flex; flex-direction: column; align-items: center; cursor: pointer; transition: transform .18s ease; }
             .rmap-pin-wrap:hover { transform: scale(1.1); }
             .rmap-pin-circle { width: 48px; height: 48px; border-radius: 999px; border: 3px solid #FFFFFF; background: #FFF8EE; overflow: hidden; box-shadow: 0 6px 14px rgba(31,26,23,0.22); }
@@ -51,11 +51,11 @@ export function PlaceMap({ places, selectedId, onSelectPlace, onFallbackList }: 
         const map = L.map(containerRef.current, { zoomControl: false }).setView([10.781, 106.7], 14);
         L.control.zoom({ position: 'bottomright' }).addTo(map);
         const tiles = L.tileLayer(
-          'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
           {
             maxZoom: 19,
             className: 'rmap-watercolor-tiles',
-            attribution: '&copy; OpenStreetMap &copy; CARTO',
+            attribution: '&copy; OpenStreetMap contributors',
           },
         );
         tiles.on('tileerror', () => setMapError(true));

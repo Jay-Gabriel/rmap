@@ -124,6 +124,37 @@ export function mountRMapOverlay(
     return candidates.filter((id) => Boolean(map.getLayer(id)));
   }
 
+  function updateKitty() {
+    if (disposed || !flags.kitty) return;
+    const c = project(cat);
+    const catAnchor = map.unproject([c.x - 56, c.y + 18]);
+    const pawsAnchor = map.unproject([c.x - 16, c.y + 30]);
+
+    const pairs: [string, [number, number], string, number, string, string][] = [
+      ['kitty-cat', [catAnchor.lng, catAnchor.lat], 'run', 56, 'cat', '-60%'],
+      ['kitty-paws', [pawsAnchor.lng, pawsAnchor.lat], 'paws', 38, 'paws', '-50%'],
+    ];
+
+    for (const [id, p, key, size, extraClass, anchorOffsetY] of pairs) {
+      let item = itemsById.get(id);
+      if (!item) {
+        const el = document.createElement('div');
+        el.className = `pic ${extraClass}`;
+        const img = document.createElement('img');
+        img.src = getCachedImageSrc(key);
+        img.alt = '';
+        el.append(img);
+        art.append(el);
+        item = { el, coords: p, anchorOffsetY };
+        itemsById.set(id, item);
+      }
+      item.coords = p;
+      item.anchorOffsetY = anchorOffsetY;
+      item.el.style.width = `${size}px`;
+      positionItem(item);
+    }
+  }
+
   function paint() {
     if (disposed || !map.getStyle()) return;
     const width = host.clientWidth;
@@ -134,11 +165,10 @@ export function mountRMapOverlay(
     const used: { x: number; y: number; size: number; label: boolean }[] = [];
     const zoom = map.getZoom();
 
-    for (const coord of placeCoords) {
-      const pt = project(coord);
-      if (pt.x >= -60 && pt.x <= width + 60 && pt.y >= -60 && pt.y <= height + 60) {
-        used.push({ x: pt.x, y: pt.y, size: 78, label: true });
-      }
+    if (flags.kitty) {
+      updateKitty();
+      nextIds.add('kitty-cat');
+      nextIds.add('kitty-paws');
     }
 
     function upsert(
@@ -181,7 +211,7 @@ export function mountRMapOverlay(
           el.onclick = () => {
             options.onPlace?.({ name, coordinates: p });
             cat = p;
-            paint();
+            updateKitty();
           };
         }
 
@@ -194,14 +224,6 @@ export function mountRMapOverlay(
       item.anchorOffsetY = anchorOffsetY;
       item.el.style.width = `${Math.round(size)}px`;
       positionItem(item);
-    }
-
-    if (flags.kitty) {
-      const c = project(cat);
-      const catAnchor = map.unproject([c.x - 56, c.y + 18]);
-      const pawsAnchor = map.unproject([c.x - 16, c.y + 30]);
-      upsert('kitty-cat', [catAnchor.lng, catAnchor.lat], 'run', 56, null, true, 'cat', '-60%');
-      upsert('kitty-paws', [pawsAnchor.lng, pawsAnchor.lat], 'paws', 38, null, true, 'paws', '-50%');
     }
 
     if (flags.land && zoom >= 10.5) {
@@ -229,6 +251,13 @@ export function mountRMapOverlay(
     }
 
     if (flags.trees && zoom >= 13.6) {
+      for (const coord of placeCoords) {
+        const pt = project(coord);
+        if (pt.x >= -60 && pt.x <= width + 60 && pt.y >= -60 && pt.y <= height + 60) {
+          used.push({ x: pt.x, y: pt.y, size: 70, label: false });
+        }
+      }
+
       const greenLayers = getExistingLayers(['green', 'trees', 'garden']);
       const blockerLayers = getExistingLayers([
         'river',
@@ -302,7 +331,7 @@ export function mountRMapOverlay(
     if (options.followClick !== false && !target?.closest?.('button,.maplibregl-marker,.maplibregl-popup')) {
       const [lng, lat] = e.lngLat.toArray();
       cat = [lng, lat];
-      paint();
+      updateKitty();
     }
   }
 
@@ -315,11 +344,10 @@ export function mountRMapOverlay(
   return {
     setCat(p: [number, number]) {
       cat = p;
-      paint();
+      updateKitty();
     },
     setPlaceCoords(coords: [number, number][]) {
       placeCoords = coords;
-      paint();
     },
     setVisible(key, value) {
       flags[key] = value;

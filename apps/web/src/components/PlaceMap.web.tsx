@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Crosshair, Minus, Plus } from 'lucide-react';
 import type { Place, SaveKind } from '../data/mockData';
@@ -186,7 +186,10 @@ export function PlaceMap({
   const [mapReady, setMapReady] = useState(false);
   const [zoomTier, setZoomTier] = useState<'near' | 'far'>('near');
 
-  const validPlaces = places.filter((p) => isValidCoord(p.lat, p.lng));
+  const validPlaces = useMemo(
+    () => places.filter((p) => isValidCoord(p.lat, p.lng)),
+    [places],
+  );
 
   useEffect(() => {
     let active = true;
@@ -212,7 +215,7 @@ export function PlaceMap({
         });
 
         map.on('zoomend', () => {
-          setZoomTier(map.getZoom() < 12.6 ? 'far' : 'near');
+          setZoomTier(map.getZoom() < 11 ? 'far' : 'near');
         });
 
         map.once('load', () => {
@@ -345,7 +348,7 @@ export function PlaceMap({
       }
     }
 
-    if (isMobile) return;
+    if (isMobile || zoomTier === 'far') return;
 
     const popupEl = buildPopupDom(
       activePlace,
@@ -371,7 +374,7 @@ export function PlaceMap({
       .addTo(map);
     popup.getElement().style.zIndex = '100';
     popupRef.current = popup;
-  }, [validPlaces, selectedId, saved, isMobile, mapReady]);
+  }, [validPlaces, selectedId, saved, isMobile, mapReady, zoomTier]);
 
   function handleZoom(delta: number) {
     const map = mapRef.current;

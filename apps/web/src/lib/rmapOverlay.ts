@@ -74,7 +74,7 @@ export function mountRMapOverlay(
   const sheet = document.createElement('style');
   sheet.textContent = `
     #art{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-    .pic{position:absolute;left:0;top:0;filter:drop-shadow(0 3px 2px rgba(100,54,24,0.14));will-change:transform}
+    .pic{position:absolute;left:0;top:0;will-change:transform}
     .pic img{width:100%;display:block;user-select:none}
     .spot{border:0;padding:0;background:none;cursor:pointer;pointer-events:auto}
     .spot span{position:absolute;top:92%;left:50%;transform:translateX(-50%);white-space:nowrap;max-width:185px;text-overflow:ellipsis;overflow:hidden;background:#FFFCF7;border:1px solid #EDDFD2;border-radius:16px;padding:3px 9px;font:600 11.5px "Be Vietnam Pro",system-ui,sans-serif;color:#472313;box-shadow:0 2px 8px rgba(91,48,20,0.08)}
@@ -204,13 +204,13 @@ export function mountRMapOverlay(
       upsert('kitty-paws', [pawsAnchor.lng, pawsAnchor.lat], 'paws', 38, null, true, 'paws', '-50%');
     }
 
-    if (flags.land && zoom >= 12) {
-      const landmarkScale = Math.min(132, Math.max(82, width * 0.095)) * Math.min(1, zoom / 14);
+    if (flags.land && zoom >= 10.5) {
+      const landmarkScale = Math.min(118, Math.max(52, width * 0.085)) * Math.min(1, Math.max(0.55, (zoom - 9.5) / 4.5));
       for (const [lng, lat, key, name] of landmarks) {
         upsert(`lm:${key}`, [lng, lat], key, landmarkScale, name, false);
       }
 
-      if (map.getLayer('rmap-local-poi')) {
+      if (zoom >= 13.2 && map.getLayer('rmap-local-poi')) {
         let count = 0;
         const maxGeneric = Math.max(2, Math.floor(width / 320));
         for (const f of map.queryRenderedFeatures({ layers: ['rmap-local-poi'] })) {
@@ -228,7 +228,7 @@ export function mountRMapOverlay(
       }
     }
 
-    if (flags.trees && zoom >= 12) {
+    if (flags.trees && zoom >= 13.6) {
       const greenLayers = getExistingLayers(['green', 'trees', 'garden']);
       const blockerLayers = getExistingLayers([
         'river',
@@ -240,14 +240,16 @@ export function mountRMapOverlay(
 
       if (greenLayers.length > 0) {
         const bounds = map.getBounds();
-        const stepDeg = 0.0014;
+        const stepDeg = 0.0022;
         const startX = Math.floor(bounds.getWest() / stepDeg);
         const endX = Math.ceil(bounds.getEast() / stepDeg);
         const startY = Math.floor(bounds.getSouth() / stepDeg);
         const endY = Math.ceil(bounds.getNorth() / stepDeg);
 
-        for (let ix = startX; ix <= endX; ix++) {
-          for (let iy = startY; iy <= endY; iy++) {
+        let checked = 0;
+        for (let ix = startX; ix <= endX && checked < 220; ix++) {
+          for (let iy = startY; iy <= endY && checked < 220; iy++) {
+            checked++;
             const cellKey = `${ix}:${iy}`;
             const h1 = hashGrid(ix, iy);
             const h2 = hashGrid(ix + 19, iy + 37);

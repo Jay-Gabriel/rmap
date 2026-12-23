@@ -1,4 +1,4 @@
-import type { Map as MapLibreMap } from 'maplibre-gl';
+import type { GeoJSONSource, Map as MapLibreMap, MapLayerMouseEvent } from 'maplibre-gl';
 
 export type LandmarkEntry = [number, number, string, string];
 
@@ -33,335 +33,330 @@ export interface RMapOverlayController {
   destroy: () => void;
 }
 
-interface OverlayItem {
-  el: HTMLElement;
-  coords: [number, number];
-  anchorOffsetY: string;
-}
+type FeaturePoint = {
+  type: 'Feature';
+  geometry: { type: 'Point'; coordinates: [number, number] };
+  properties: Record<string, string | number>;
+};
 
-const IMAGE_CACHE = new Map<string, HTMLImageElement>();
-
-function getAssetUrl(key: string): string {
-  const safeKey = /^[a-z0-9_-]+$/i.test(key) ? key : 'building';
-  return `./rmap/assets/${safeKey}.png`;
-}
-
-function getCachedImageSrc(key: string): string {
-  const url = getAssetUrl(key);
-  if (!IMAGE_CACHE.has(key)) {
-    const img = new Image();
-    img.decoding = 'async';
-    img.src = url;
-    IMAGE_CACHE.set(key, img);
-  }
-  return url;
-}
+const SRC_TREES = 'rmap-trees-src';
+const SRC_LANDMARKS = 'rmap-landmarks-src';
+const SRC_KITTY = 'rmap-kitty-src';
+const LAYER_TREES = 'rmap-trees-layer';
+const LAYER_LANDMARKS = 'rmap-landmarks-layer';
+const LAYER_KITTY = 'rmap-kitty-layer';
 
 function hashGrid(ix: number, iy: number): number {
   const n = Math.sin(ix * 127.1 + iy * 311.7) * 43758.5453123;
   return n - Math.floor(n);
 }
 
+function getAssetUrl(key: string): string {
+  const safeKey = /^[a-z0-9_-]+$/i.test(key) ? key : 'building';
+  return `./rmap/assets/${safeKey}.png`;
+}
+
+function buildKittyCollection(coords: [number, number]): { type: 'FeatureCollection'; features: FeaturePoint[] } {
+  const [lng, lat] = coords;
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [lng - 0.00055, lat - 0.00018] },
+        properties: { icon: 'rmap-run' },
+      },
+      {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [lng - 0.00018, lat - 0.00028] },
+        properties: { icon: 'rmap-paws' },
+      },
+    ],
+  };
+}
+
 export function mountRMapOverlay(
   map: MapLibreMap,
   options: RMapOverlayOptions = {},
 ): RMapOverlayController {
-  const host = document.createElement('div');
-  host.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2';
-  map.getCanvas().after(host);
-
-  const root = host.attachShadow({ mode: 'open' });
-  const sheet = document.createElement('style');
-  sheet.textContent = `
-    #art{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-    .pic{position:absolute;left:0;top:0;will-change:transform}
-    .pic img{width:100%;display:block;user-select:none}
-    .spot{border:0;padding:0;background:none;cursor:pointer;pointer-events:auto}
-    .spot span{position:absolute;top:92%;left:50%;transform:translateX(-50%);white-space:nowrap;max-width:185px;text-overflow:ellipsis;overflow:hidden;background:#FFFCF7;border:1px solid #EDDFD2;border-radius:16px;padding:3px 9px;font:600 11.5px "Be Vietnam Pro",system-ui,sans-serif;color:#472313;box-shadow:0 2px 8px rgba(91,48,20,0.08)}
-    .spot:hover span{background:#FFE3D5}
-    .paws{opacity:.78}
-  `;
-
-  const art = document.createElement('div');
-  art.id = 'art';
-  root.append(sheet, art);
-
   const flags = {
     trees: options.trees ?? true,
     land: options.land ?? true,
     kitty: options.kitty ?? true,
   };
   const landmarks = options.landmarks ?? SAIGON_LANDMARKS;
-
-  for (const baseKey of ['tree', 'blossom', 'building', 'run', 'peek', 'paws']) {
-    getCachedImageSrc(baseKey);
-  }
-  for (const [, , key] of landmarks) {
-    getCachedImageSrc(key);
-  }
-
   let cat: [number, number] = options.cat ?? [map.getCenter().lng, map.getCenter().lat];
   let placeCoords: [number, number][] = options.placeCoords ?? [];
-  const itemsById = new Map<string, OverlayItem>();
-  const verifiedTreeCells = new Map<string, boolean>();
   let disposed = false;
+  let ready = false;
 
-  const project = (p: [number, number]) => map.project(p);
+  const verifiedCells = new Map<string, FeaturePoint | null>();
+  const allTreeFeatures: FeaturePoint[] = [];
+  const addedPoiKeys = new Set<string>();
+  const genericPoiFeatures: FeaturePoint[] = [];
 
-  function positionItem(item: OverlayItem) {
-    const a = project(item.coords);
-    item.el.style.transform = `translate3d(${a.x}px, ${a.y}px, 0) translate(-50%, ${item.anchorOffsetY})`;
+  const keysToLoad = Array.from(
+    new Set(['tree', 'blossom', 'building', 'run', 'paws', ...landmarks.map(([, , k]) => k)]),
+  );
+
+  function buildLandmarkFeatures(): FeaturePoint[] {
+    const fixed: FeaturePoint[] = landmarks.map(([lng, lat, key, name]) => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [lng, lat] },
+      properties: { icon: `rmap-${key}`, name, priority: 1 },
+    }));
+    return [...fixed, ...genericPoiFeatures];
   }
 
-  function updatePositions() {
-    if (disposed) return;
-    for (const item of itemsById.values()) {
-      positionItem(item);
-    }
-  }
-
-  function getExistingLayers(candidates: string[]): string[] {
-    return candidates.filter((id) => Boolean(map.getLayer(id)));
-  }
-
-  function updateKitty() {
-    if (disposed || !flags.kitty) return;
-    const c = project(cat);
-    const catAnchor = map.unproject([c.x - 56, c.y + 18]);
-    const pawsAnchor = map.unproject([c.x - 16, c.y + 30]);
-
-    const pairs: [string, [number, number], string, number, string, string][] = [
-      ['kitty-cat', [catAnchor.lng, catAnchor.lat], 'run', 56, 'cat', '-60%'],
-      ['kitty-paws', [pawsAnchor.lng, pawsAnchor.lat], 'paws', 38, 'paws', '-50%'],
-    ];
-
-    for (const [id, p, key, size, extraClass, anchorOffsetY] of pairs) {
-      let item = itemsById.get(id);
-      if (!item) {
-        const el = document.createElement('div');
-        el.className = `pic ${extraClass}`;
-        const img = document.createElement('img');
-        img.src = getCachedImageSrc(key);
-        img.alt = '';
-        el.append(img);
-        art.append(el);
-        item = { el, coords: p, anchorOffsetY };
-        itemsById.set(id, item);
-      }
-      item.coords = p;
-      item.anchorOffsetY = anchorOffsetY;
-      item.el.style.width = `${size}px`;
-      positionItem(item);
-    }
-  }
-
-  function paint() {
-    if (disposed || !map.getStyle()) return;
-    const width = host.clientWidth;
-    const height = host.clientHeight;
-    if (width === 0 || height === 0) return;
-
-    const nextIds = new Set<string>();
-    const used: { x: number; y: number; size: number; label: boolean }[] = [];
+  function syncTreesAndPois() {
+    if (disposed || !ready) return;
     const zoom = map.getZoom();
 
-    if (flags.kitty) {
-      updateKitty();
-      nextIds.add('kitty-cat');
-      nextIds.add('kitty-paws');
-    }
-
-    function upsert(
-      id: string,
-      p: [number, number],
-      key: string,
-      size: number,
-      name: string | null,
-      force = false,
-      extraClass = '',
-      anchorOffsetY = '-80%',
-    ) {
-      const a = project(p);
-      if (a.x < -80 || a.x > width + 80 || a.y < -40 || a.y > height + 80) return;
-      if (name && used.some((b) => b.label && Math.abs(a.x - b.x) < 155 && Math.abs(a.y - b.y) < 92)) {
-        return;
+    if (flags.land && zoom >= 13.4 && map.getLayer('rmap-local-poi') && genericPoiFeatures.length < 24) {
+      let added = false;
+      for (const f of map.queryRenderedFeatures({ layers: ['rmap-local-poi'] })) {
+        if (f.geometry.type !== 'Point') continue;
+        const coords = f.geometry.coordinates as [number, number];
+        const props = f.properties as Record<string, unknown> | undefined;
+        const label = String(props?.['name:vi'] ?? props?.name ?? '').trim();
+        if (!label) continue;
+        if (landmarks.some(([a, b]) => Math.hypot(a - coords[0], b - coords[1]) < 0.002)) continue;
+        const key = `${label}:${coords[0].toFixed(3)}:${coords[1].toFixed(3)}`;
+        if (addedPoiKeys.has(key)) continue;
+        addedPoiKeys.add(key);
+        genericPoiFeatures.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: coords },
+          properties: { icon: 'rmap-building', name: label, priority: 0 },
+        });
+        added = true;
+        if (genericPoiFeatures.length >= 24) break;
       }
-      if (!force && used.some((b) => Math.hypot(a.x - b.x, a.y - b.y) < (size + b.size) * 0.48 + 10)) {
-        return;
-      }
-
-      used.push({ x: a.x, y: a.y, size, label: Boolean(name) });
-      nextIds.add(id);
-
-      let item = itemsById.get(id);
-      if (!item) {
-        const el = document.createElement(name ? 'button' : 'div');
-        if (el instanceof HTMLButtonElement) el.type = 'button';
-        el.className = `pic${name ? ' spot' : ''}${extraClass ? ` ${extraClass}` : ''}`;
-
-        const img = document.createElement('img');
-        img.src = getCachedImageSrc(key);
-        img.alt = name ?? '';
-        el.append(img);
-
-        if (name) {
-          const span = document.createElement('span');
-          span.textContent = name;
-          el.append(span);
-          el.onclick = () => {
-            options.onPlace?.({ name, coordinates: p });
-            cat = p;
-            updateKitty();
-          };
-        }
-
-        art.append(el);
-        item = { el, coords: p, anchorOffsetY };
-        itemsById.set(id, item);
-      }
-
-      item.coords = p;
-      item.anchorOffsetY = anchorOffsetY;
-      item.el.style.width = `${Math.round(size)}px`;
-      positionItem(item);
-    }
-
-    if (flags.land && zoom >= 10.5) {
-      const landmarkScale = Math.min(118, Math.max(52, width * 0.085)) * Math.min(1, Math.max(0.55, (zoom - 9.5) / 4.5));
-      for (const [lng, lat, key, name] of landmarks) {
-        upsert(`lm:${key}`, [lng, lat], key, landmarkScale, name, false);
-      }
-
-      if (zoom >= 13.2 && map.getLayer('rmap-local-poi')) {
-        let count = 0;
-        const maxGeneric = Math.max(2, Math.floor(width / 320));
-        for (const f of map.queryRenderedFeatures({ layers: ['rmap-local-poi'] })) {
-          if (f.geometry.type !== 'Point') continue;
-          const coords = f.geometry.coordinates as [number, number];
-          const props = f.properties as Record<string, unknown> | undefined;
-          const label = String(props?.['name:vi'] ?? props?.name ?? '').trim();
-          if (!label) continue;
-          if (landmarks.some(([a, b]) => Math.hypot(a - coords[0], b - coords[1]) < 0.0017)) continue;
-          const proj = project(coords);
-          if (used.some((u) => Math.hypot(u.x - proj.x, u.y - proj.y) < 185)) continue;
-          upsert(`poi:${label}:${coords[0].toFixed(4)}`, coords, 'building', 62, label, false);
-          if (++count >= maxGeneric) break;
-        }
+      if (added) {
+        const src = map.getSource(SRC_LANDMARKS) as GeoJSONSource | undefined;
+        src?.setData({ type: 'FeatureCollection', features: buildLandmarkFeatures() });
       }
     }
 
-    if (flags.trees && zoom >= 13.6) {
-      for (const coord of placeCoords) {
-        const pt = project(coord);
-        if (pt.x >= -60 && pt.x <= width + 60 && pt.y >= -60 && pt.y <= height + 60) {
-          used.push({ x: pt.x, y: pt.y, size: 70, label: false });
-        }
-      }
+    if (flags.trees && zoom >= 13.8 && allTreeFeatures.length < 180) {
+      const greenLayers = ['green', 'trees', 'garden'].filter((id) => Boolean(map.getLayer(id)));
+      const blockerLayers = ['river', 'canal', 'lane-rim', 'street-rim', 'avenue-rim'].filter((id) =>
+        Boolean(map.getLayer(id)),
+      );
+      if (greenLayers.length === 0) return;
 
-      const greenLayers = getExistingLayers(['green', 'trees', 'garden']);
-      const blockerLayers = getExistingLayers([
-        'river',
-        'canal',
-        'lane-rim',
-        'street-rim',
-        'avenue-rim',
-      ]);
+      const bounds = map.getBounds();
+      const stepDeg = 0.0022;
+      const startX = Math.floor(bounds.getWest() / stepDeg);
+      const endX = Math.ceil(bounds.getEast() / stepDeg);
+      const startY = Math.floor(bounds.getSouth() / stepDeg);
+      const endY = Math.ceil(bounds.getNorth() / stepDeg);
 
-      if (greenLayers.length > 0) {
-        const bounds = map.getBounds();
-        const stepDeg = 0.0022;
-        const startX = Math.floor(bounds.getWest() / stepDeg);
-        const endX = Math.ceil(bounds.getEast() / stepDeg);
-        const startY = Math.floor(bounds.getSouth() / stepDeg);
-        const endY = Math.ceil(bounds.getNorth() / stepDeg);
+      let checked = 0;
+      let addedTree = false;
 
-        let checked = 0;
-        for (let ix = startX; ix <= endX && checked < 220; ix++) {
-          for (let iy = startY; iy <= endY && checked < 220; iy++) {
-            checked++;
-            const cellKey = `${ix}:${iy}`;
-            const h1 = hashGrid(ix, iy);
-            const h2 = hashGrid(ix + 19, iy + 37);
-            const lng = (ix + 0.18 + h1 * 0.64) * stepDeg;
-            const lat = (iy + 0.18 + h2 * 0.64) * stepDeg;
-            const pt = project([lng, lat]);
-            if (pt.x < 12 || pt.x > width - 12 || pt.y < 18 || pt.y > height - 12) continue;
+      for (let ix = startX; ix <= endX && checked < 140; ix++) {
+        for (let iy = startY; iy <= endY && checked < 140; iy++) {
+          const cellKey = `${ix}:${iy}`;
+          if (verifiedCells.has(cellKey)) continue;
+          checked++;
 
-            let valid = verifiedTreeCells.get(cellKey);
-            if (valid === undefined) {
-              const inGreen = map.queryRenderedFeatures([pt.x, pt.y], { layers: greenLayers }).length > 0;
-              if (!inGreen) {
-                valid = false;
-              } else if (blockerLayers.length > 0) {
-                const hitBlocker =
-                  map.queryRenderedFeatures(
-                    [
-                      [pt.x - 10, pt.y - 10],
-                      [pt.x + 10, pt.y + 10],
-                    ],
-                    { layers: blockerLayers },
-                  ).length > 0;
-                valid = !hitBlocker;
-              } else {
-                valid = true;
-              }
-              verifiedTreeCells.set(cellKey, valid);
-            }
+          const h1 = hashGrid(ix, iy);
+          const h2 = hashGrid(ix + 19, iy + 37);
+          const lng = (ix + 0.2 + h1 * 0.6) * stepDeg;
+          const lat = (iy + 0.2 + h2 * 0.6) * stepDeg;
 
-            if (!valid) continue;
-
-            const isBlossom = h1 > 0.84;
-            const treeSize = (zoom >= 15 ? 42 : 34) + Math.round(h2 * 10);
-            upsert(`tree:${cellKey}`, [lng, lat], isBlossom ? 'blossom' : 'tree', treeSize, null, false);
+          if (placeCoords.some(([px, py]) => Math.hypot(px - lng, py - lat) < 0.0008)) {
+            verifiedCells.set(cellKey, null);
+            continue;
           }
+
+          const pt = map.project([lng, lat]);
+          const inGreen = map.queryRenderedFeatures([pt.x, pt.y], { layers: greenLayers }).length > 0;
+          if (!inGreen) {
+            verifiedCells.set(cellKey, null);
+            continue;
+          }
+
+          if (blockerLayers.length > 0) {
+            const hitBlocker =
+              map.queryRenderedFeatures(
+                [
+                  [pt.x - 9, pt.y - 9],
+                  [pt.x + 9, pt.y + 9],
+                ],
+                { layers: blockerLayers },
+              ).length > 0;
+            if (hitBlocker) {
+              verifiedCells.set(cellKey, null);
+              continue;
+            }
+          }
+
+          const feat: FeaturePoint = {
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [lng, lat] },
+            properties: { icon: h1 > 0.84 ? 'rmap-blossom' : 'rmap-tree' },
+          };
+          verifiedCells.set(cellKey, feat);
+          allTreeFeatures.push(feat);
+          addedTree = true;
         }
       }
-    }
 
-    for (const [id, item] of itemsById.entries()) {
-      if (!nextIds.has(id)) {
-        item.el.remove();
-        itemsById.delete(id);
+      if (addedTree) {
+        const src = map.getSource(SRC_TREES) as GeoJSONSource | undefined;
+        src?.setData({ type: 'FeatureCollection', features: allTreeFeatures });
       }
     }
   }
 
-  function handleClick(e: { lngLat: { toArray: () => number[] }; originalEvent?: Event }) {
-    const target = e.originalEvent?.target as HTMLElement | null;
-    if (options.followClick !== false && !target?.closest?.('button,.maplibregl-marker,.maplibregl-popup')) {
-      const [lng, lat] = e.lngLat.toArray();
-      cat = [lng, lat];
-      updateKitty();
+  function handleLandmarkClick(e: MapLayerMouseEvent) {
+    const feat = e.features?.[0];
+    if (!feat || feat.geometry.type !== 'Point') return;
+    const coords = feat.geometry.coordinates as [number, number];
+    const name = String((feat.properties as Record<string, unknown> | undefined)?.name ?? '');
+    if (name) {
+      options.onPlace?.({ name, coordinates: coords });
+      cat = coords;
+      const src = map.getSource(SRC_KITTY) as GeoJSONSource | undefined;
+      src?.setData(buildKittyCollection(cat));
     }
   }
 
-  map.on('idle', paint);
-  map.on('move', updatePositions);
-  map.on('resize', paint);
-  map.on('click', handleClick);
-  paint();
+  async function initLayers() {
+    await Promise.all(
+      keysToLoad.map(async (key) => {
+        const imageId = `rmap-${key}`;
+        if (map.hasImage(imageId)) return;
+        try {
+          const res = await map.loadImage(getAssetUrl(key));
+          if (!disposed && !map.hasImage(imageId)) {
+            map.addImage(imageId, res.data);
+          }
+        } catch {
+          return;
+        }
+      }),
+    );
+
+    if (disposed || !map.getStyle()) return;
+
+    if (!map.getSource(SRC_TREES)) {
+      map.addSource(SRC_TREES, {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+    }
+    if (!map.getLayer(LAYER_TREES)) {
+      map.addLayer({
+        id: LAYER_TREES,
+        type: 'symbol',
+        source: SRC_TREES,
+        minzoom: 12.8,
+        layout: {
+          visibility: flags.trees ? 'visible' : 'none',
+          'icon-image': ['get', 'icon'],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.24, 15, 0.36, 17, 0.46],
+          'icon-anchor': 'bottom',
+          'icon-allow-overlap': false,
+          'icon-padding': 4,
+        },
+      });
+    }
+
+    if (!map.getSource(SRC_LANDMARKS)) {
+      map.addSource(SRC_LANDMARKS, {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: buildLandmarkFeatures() },
+      });
+    }
+    if (!map.getLayer(LAYER_LANDMARKS)) {
+      map.addLayer({
+        id: LAYER_LANDMARKS,
+        type: 'symbol',
+        source: SRC_LANDMARKS,
+        minzoom: 10.5,
+        layout: {
+          visibility: flags.land ? 'visible' : 'none',
+          'icon-image': ['get', 'icon'],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.22, 13.5, 0.34, 15, 0.44, 17, 0.56],
+          'icon-anchor': 'bottom',
+          'icon-allow-overlap': false,
+          'icon-padding': 6,
+          'text-field': ['get', 'name'],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 14, 12],
+          'text-anchor': 'top',
+          'text-offset': [0, 0.25],
+          'text-optional': true,
+          'symbol-sort-key': ['-', 10, ['get', 'priority']],
+        },
+        paint: {
+          'text-color': '#472313',
+          'text-halo-color': '#FFFCF7',
+          'text-halo-width': 2.2,
+        },
+      });
+    }
+
+    if (!map.getSource(SRC_KITTY)) {
+      map.addSource(SRC_KITTY, {
+        type: 'geojson',
+        data: buildKittyCollection(cat),
+      });
+    }
+    if (!map.getLayer(LAYER_KITTY)) {
+      map.addLayer({
+        id: LAYER_KITTY,
+        type: 'symbol',
+        source: SRC_KITTY,
+        layout: {
+          visibility: flags.kitty ? 'visible' : 'none',
+          'icon-image': ['get', 'icon'],
+          'icon-size': ['match', ['get', 'icon'], 'rmap-run', 0.42, 0.3],
+          'icon-anchor': 'center',
+          'icon-allow-overlap': true,
+        },
+      });
+    }
+
+    map.on('click', LAYER_LANDMARKS, handleLandmarkClick);
+    map.on('idle', syncTreesAndPois);
+    ready = true;
+    syncTreesAndPois();
+  }
+
+  void initLayers();
 
   return {
     setCat(p: [number, number]) {
       cat = p;
-      updateKitty();
+      if (!ready || disposed) return;
+      const src = map.getSource(SRC_KITTY) as GeoJSONSource | undefined;
+      src?.setData(buildKittyCollection(cat));
     },
     setPlaceCoords(coords: [number, number][]) {
       placeCoords = coords;
     },
     setVisible(key, value) {
       flags[key] = value;
-      paint();
+      if (!ready || disposed) return;
+      const layerId = key === 'trees' ? LAYER_TREES : key === 'land' ? LAYER_LANDMARKS : LAYER_KITTY;
+      if (map.getLayer(layerId)) {
+        map.setLayoutProperty(layerId, 'visibility', value ? 'visible' : 'none');
+      }
     },
     destroy() {
       disposed = true;
-      map.off('idle', paint);
-      map.off('move', updatePositions);
-      map.off('resize', paint);
-      map.off('click', handleClick);
-      host.remove();
-      itemsById.clear();
-      verifiedTreeCells.clear();
+      map.off('click', LAYER_LANDMARKS, handleLandmarkClick);
+      map.off('idle', syncTreesAndPois);
+      for (const layerId of [LAYER_KITTY, LAYER_LANDMARKS, LAYER_TREES]) {
+        if (map.getStyle() && map.getLayer(layerId)) map.removeLayer(layerId);
+      }
+      for (const srcId of [SRC_KITTY, SRC_LANDMARKS, SRC_TREES]) {
+        if (map.getStyle() && map.getSource(srcId)) map.removeSource(srcId);
+      }
     },
   };
 }

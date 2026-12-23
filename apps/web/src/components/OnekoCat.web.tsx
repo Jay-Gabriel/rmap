@@ -50,7 +50,7 @@ export function OnekoCat() {
     nekoEl.style.left = `${nekoPosX - 16}px`;
     nekoEl.style.top = `${nekoPosY - 16}px`;
     nekoEl.style.zIndex = '2147483647';
-    nekoEl.style.backgroundImage = "url('/oneko.gif')";
+    nekoEl.style.backgroundImage = "url('./oneko.gif')";
     document.body.appendChild(nekoEl);
 
     function setSprite(name: string, frame: number) {

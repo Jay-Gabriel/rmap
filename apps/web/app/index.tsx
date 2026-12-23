@@ -7,6 +7,9 @@ import { theme } from '../src/theme';
 
 type TabMode = 'list' | 'map' | 'saved';
 
+const catPeekImg = require('../assets/chibi/cat-peek.png');
+const catJumpImg = require('../assets/chibi/cat-jump.png');
+
 export default function HomeScreen() {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 820;
@@ -81,9 +84,7 @@ export default function HomeScreen() {
           <Text style={styles.heroScript}>Nay đi đâu?</Text>
           <View style={styles.heroUnderline} />
         </View>
-        <View style={styles.catBadge}>
-          <Text style={styles.catFace}>=^.^=</Text>
-        </View>
+        <Image source={catPeekImg} style={styles.catPeek} resizeMode="contain" />
       </View>
 
       <View style={styles.searchBox}>
@@ -129,6 +130,7 @@ export default function HomeScreen() {
       <ScrollView style={styles.listScroll} contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
         {filteredPlaces.length === 0 ? (
           <View style={styles.emptyBox}>
+            <Image source={catJumpImg} style={styles.emptyCat} resizeMode="contain" />
             <Text style={styles.emptyTitle}>Chưa có quán phù hợp</Text>
             <Pressable style={styles.resetBtn} onPress={resetFilters}>
               <Text style={styles.resetBtnText}>Xóa bộ lọc</Text>
@@ -295,8 +297,8 @@ const styles = StyleSheet.create({
   heroTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   heroScript: { fontSize: 28, fontWeight: '900', color: '#3E2723', fontStyle: 'italic', letterSpacing: -0.5 },
   heroUnderline: { height: 4, width: 118, backgroundColor: '#F5C451', borderRadius: 99, marginTop: 2 },
-  catBadge: { backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#3E2723', borderRadius: 16, paddingHorizontal: 10, paddingVertical: 5 },
-  catFace: { fontSize: 13, fontWeight: '800', color: '#3E2723' },
+  catPeek: { width: 68, height: 52 },
+  emptyCat: { width: 72, height: 72 },
   searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 14, height: 42, borderWidth: 1, borderColor: theme.border, shadowColor: '#3E2723', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
   searchIcon: { fontSize: 18, color: theme.muted, marginRight: 8 },
   searchInput: { flex: 1, fontSize: 14, color: theme.ink },

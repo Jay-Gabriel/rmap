@@ -98,22 +98,21 @@ export default function HomeScreen() {
     <View style={[styles.sidebar, isTablet && styles.sidebarTablet]}>
       <View style={styles.heroHeading}>
         <View style={styles.heroScriptWrap}>
-          <svg viewBox="0 0 215 62" width="198" height="58" aria-label="Nay đi đâu?">
+          <svg viewBox="0 0 240 76" width="218" height="68" aria-label="Nay đi đâu?">
             <text
-              x="2"
-              y="40"
+              x="4"
+              y="46"
               fill="#472313"
-              fontFamily="'Be Vietnam Pro', sans-serif"
-              fontSize="30"
-              fontWeight="700"
-              letterSpacing="-0.8"
+              fontFamily="'Playwrite VN', 'Dancing Script', cursive"
+              fontSize="27"
+              fontWeight="400"
             >
               Nay đi đâu?
             </text>
             <path
-              d="M6 52 Q 86 44, 178 49"
+              d="M8 62 C 58 55, 128 53, 198 58"
               stroke="#FFCA28"
-              strokeWidth="5.5"
+              strokeWidth="5"
               strokeLinecap="round"
               fill="none"
             />
@@ -314,10 +313,16 @@ export default function HomeScreen() {
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <View style={styles.logoWrap}>
-              <Text style={styles.logoText}>RMap</Text>
-              <View style={styles.logoPin}>
-                <View style={styles.logoPinInner} />
-              </View>
+              <Text style={styles.logoText}>
+                R<Text style={styles.logoAccent}>Map</Text>
+              </Text>
+              <svg width="26" height="30" viewBox="0 0 26 30" fill="none" aria-hidden="true">
+                <path
+                  d="M13 1C6.925 1 2 5.925 2 12C2 19.6 11.4 27.6 12.2 28.28C12.66 28.67 13.34 28.67 13.8 28.28C14.6 27.6 24 19.6 24 12C24 5.925 19.075 1 13 1Z"
+                  fill="#FF6545"
+                />
+                <circle cx="13" cy="11.5" r="4.5" fill="#FFF9F1" />
+              </svg>
             </View>
 
             <View style={styles.navRow}>
@@ -473,10 +478,9 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: theme.background },
   header: { height: 72, backgroundColor: theme.background, borderBottomWidth: 1, borderBottomColor: theme.border, paddingHorizontal: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', zIndex: 40 },
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 28 },
-  logoWrap: { width: 185, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  logoText: { fontSize: 28, fontWeight: '700', color: theme.textPrimary, letterSpacing: -0.6, fontFamily: 'Be Vietnam Pro' },
-  logoPin: { width: 22, height: 22, borderRadius: 11, backgroundColor: theme.primary, alignItems: 'center', justifyContent: 'center' },
-  logoPinInner: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#FFFFFF' },
+  logoWrap: { width: 185, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  logoText: { fontSize: 27, fontWeight: '700', color: theme.textPrimary, letterSpacing: -0.7, fontFamily: 'Be Vietnam Pro' },
+  logoAccent: { color: theme.primary },
   navRow: { flexDirection: 'row', alignItems: 'center', gap: 28 },
   navItem: { height: 72, justifyContent: 'center', position: 'relative' },
   navText: { fontSize: 15, fontWeight: '500', color: theme.textSecondary, fontFamily: 'Be Vietnam Pro' },

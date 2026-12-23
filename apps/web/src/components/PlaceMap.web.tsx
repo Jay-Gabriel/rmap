@@ -190,7 +190,10 @@ export function PlaceMap({
 
     if (lastCenteredIdRef.current !== activePlace.id) {
       lastCenteredIdRef.current = activePlace.id;
-      map.easeTo({ center: [activePlace.lng, activePlace.lat], duration: 300 });
+      const bounds = map.getBounds();
+      if (!bounds.contains([activePlace.lng, activePlace.lat])) {
+        map.easeTo({ center: [activePlace.lng, activePlace.lat], duration: 300 });
+      }
     }
 
     if (isMobile) return;
@@ -199,17 +202,17 @@ export function PlaceMap({
     const popupEl = document.createElement('div');
     popupEl.className = 'rmap-popup-card';
     popupEl.innerHTML = `
-      <img src="${activePlace.coverImageUrl}" alt="${activePlace.name}" style="width:152px;height:118px;border-radius:16px;object-fit:cover;flex-shrink:0;" />
-      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;">
-        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
-          <div style="font-size:18px;font-weight:700;color:#472313;line-height:1.25;">${activePlace.name}</div>
+      <img src="${activePlace.coverImageUrl}" alt="${activePlace.name}" style="width:124px;height:96px;border-radius:14px;object-fit:cover;flex-shrink:0;" />
+      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px;">
+          <div style="font-size:16px;font-weight:700;color:#472313;line-height:1.25;">${activePlace.name}</div>
           <button data-action="save" aria-label="Lưu quán" style="border:none;background:transparent;cursor:pointer;padding:2px;color:${isSaved ? '#FF6545' : '#846858'};">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="${isSaved ? '#FF6545' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="${isSaved ? '#FF6545' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
           </button>
         </div>
-        <div style="font-size:14px;color:#846858;font-weight:500;">${getReviewerCount(activePlace)} người review · ${activePlace.videoCards.length} video</div>
-        <div style="margin-top:4px;">
-          <button data-action="detail" style="border:none;background:#FF6545;color:#FFFFFF;font:600 14px/1 'Be Vietnam Pro',sans-serif;padding:11px 18px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">Xem chi tiết ›</button>
+        <div style="font-size:13px;color:#846858;font-weight:500;">${getReviewerCount(activePlace)} người review · ${activePlace.videoCards.length} video</div>
+        <div style="margin-top:2px;">
+          <button data-action="detail" style="border:none;background:#FF6545;color:#FFFFFF;font:600 13px/1 'Be Vietnam Pro',sans-serif;padding:9px 15px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">Xem chi tiết ›</button>
         </div>
       </div>
     `;
@@ -223,22 +226,17 @@ export function PlaceMap({
       callbacksRef.current.onOpenDetail(activePlace);
     });
 
+    const screenPt = map.project([activePlace.lng, activePlace.lat]);
+    const mapWidth = map.getContainer().clientWidth;
+    const preferRightSide = screenPt.x < mapWidth * 0.56;
+
     const popup = new maplibregl.Popup({
       className: 'rmap-popup',
       closeButton: false,
       closeOnClick: false,
-      offset: {
-        center: [0, 0],
-        top: [0, 18],
-        bottom: [0, -124],
-        left: [68, -62],
-        right: [-68, -62],
-        'top-left': [48, 12],
-        'top-right': [-48, 12],
-        'bottom-left': [48, -110],
-        'bottom-right': [-48, -110],
-      },
-      maxWidth: '460px',
+      anchor: preferRightSide ? 'left' : 'right',
+      offset: preferRightSide ? [52, -48] : [-52, -48],
+      maxWidth: '380px',
     })
       .setLngLat([activePlace.lng, activePlace.lat])
       .setDOMContent(popupEl)

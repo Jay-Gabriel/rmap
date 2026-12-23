@@ -88,27 +88,26 @@ export function injectRmapGlobalStyles() {
       }
       .rmap-pin-body {
         position: relative;
-        width: 72px;
-        height: 72px;
+        width: 56px;
+        height: 56px;
         border-radius: 999px;
         background: var(--surface);
-        border: 5px solid #FFFFFF;
-        box-shadow: 0 8px 20px rgba(91, 48, 20, 0.18);
+        border: 4px solid #FFFFFF;
+        box-shadow: 0 6px 16px rgba(91, 48, 20, 0.18);
         overflow: hidden;
-        transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease, width 220ms ease, height 220ms ease;
+        transition: transform 180ms ease, border-color 180ms ease;
       }
       .rmap-pin-container:hover .rmap-pin-body {
-        transform: scale(1.10);
+        transform: scale(1.08);
       }
       .rmap-pin-tail {
         width: 0;
         height: 0;
-        border-left: 10px solid transparent;
-        border-right: 10px solid transparent;
-        border-top: 13px solid #FFFFFF;
-        margin-top: -3px;
-        filter: drop-shadow(0 4px 4px rgba(91, 48, 20, 0.12));
-        transition: border-top-color 200ms ease;
+        border-left: 8px solid transparent;
+        border-right: 8px solid transparent;
+        border-top: 11px solid #FFFFFF;
+        margin-top: -2px;
+        filter: drop-shadow(0 3px 3px rgba(91, 48, 20, 0.12));
       }
       .rmap-pin-tooltip {
         position: absolute;
@@ -134,11 +133,10 @@ export function injectRmapGlobalStyles() {
       }
 
       .rmap-pin-container.is-selected .rmap-pin-body {
-        width: 112px;
-        height: 112px;
-        border: 5px solid var(--primary);
-        box-shadow: 0 12px 28px rgba(255, 101, 69, 0.32);
-        animation: rmap-spring 260ms cubic-bezier(0.22, 1, 0.36, 1);
+        width: 82px;
+        height: 82px;
+        border: 4px solid var(--primary);
+        box-shadow: 0 10px 24px rgba(255, 101, 69, 0.32);
       }
       .rmap-pin-container.is-selected .rmap-pin-tail {
         border-top-color: var(--primary);
@@ -147,37 +145,42 @@ export function injectRmapGlobalStyles() {
         display: none;
       }
       .rmap-pin-selected-name {
-        margin-top: 6px;
+        position: absolute;
+        top: calc(100% + 5px);
+        left: 50%;
+        transform: translateX(-50%);
         background: var(--surface);
         color: var(--text-primary);
         border: 1px solid var(--border);
         border-radius: 999px;
-        padding: 5px 13px;
-        font-size: 13px;
+        padding: 4px 11px;
+        font-size: 12px;
         font-weight: 600;
         white-space: nowrap;
         box-shadow: var(--shadow-soft);
       }
       .rmap-pin-sparks {
         position: absolute;
-        top: -20px;
-        right: -6px;
+        top: -16px;
+        right: -4px;
         pointer-events: none;
       }
       .rmap-pin-cat {
         position: absolute;
-        bottom: -44px;
-        left: 54px;
-        width: 54px;
-        height: 54px;
+        top: calc(100% + 34px);
+        left: 50%;
+        transform: translateX(-85%);
+        width: 44px;
+        height: 44px;
         pointer-events: none;
       }
       .rmap-pin-paws {
         position: absolute;
-        bottom: -50px;
-        left: 108px;
-        width: 42px;
-        height: 42px;
+        top: calc(100% + 44px);
+        left: 50%;
+        transform: translateX(15%);
+        width: 34px;
+        height: 34px;
         opacity: 0.72;
         pointer-events: none;
       }
@@ -207,15 +210,15 @@ export function injectRmapGlobalStyles() {
       .rmap-popup-card {
         display: flex;
         align-items: center;
-        gap: 16px;
-        width: 420px;
+        gap: 14px;
+        width: 356px;
         max-width: calc(100vw - 32px);
         background: var(--surface);
         border: 1px solid var(--border);
-        border-radius: 22px;
-        padding: 14px;
-        box-shadow: 0 14px 36px rgba(91, 48, 20, 0.16);
-        animation: rmap-popup-in 220ms ease-out;
+        border-radius: 20px;
+        padding: 12px;
+        box-shadow: 0 12px 30px rgba(91, 48, 20, 0.16);
+        animation: rmap-popup-in 180ms ease-out;
         font-family: 'Be Vietnam Pro', 'Nunito Sans', sans-serif;
       }
 

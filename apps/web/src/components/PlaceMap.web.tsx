@@ -160,6 +160,46 @@ function buildPopupDom(
   return card;
 }
 
+function buildLandmarkPopupDom(
+  name: string,
+  description: string,
+  onClose: () => void,
+): HTMLDivElement {
+  const card = document.createElement('div');
+  card.className = 'rmap-popup-card';
+  card.style.width = '300px';
+  card.style.flexDirection = 'column';
+  card.style.alignItems = 'stretch';
+  card.style.gap = '6px';
+
+  const top = document.createElement('div');
+  top.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
+
+  const title = document.createElement('div');
+  title.style.cssText = 'font-size:15px;font-weight:700;color:#472313;line-height:1.25;';
+  title.textContent = name;
+  top.appendChild(title);
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.setAttribute('aria-label', 'Đóng');
+  closeBtn.style.cssText = 'border:none;background:transparent;cursor:pointer;padding:2px 4px;color:#846858;font-size:14px;font-weight:600;';
+  closeBtn.textContent = '✕';
+  closeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onClose();
+  });
+  top.appendChild(closeBtn);
+  card.appendChild(top);
+
+  const desc = document.createElement('div');
+  desc.style.cssText = 'font-size:13px;line-height:1.45;color:#846858;';
+  desc.textContent = description;
+  card.appendChild(desc);
+
+  return card;
+}
+
 export function PlaceMap({
   places,
   selectedId,
@@ -177,6 +217,7 @@ export function PlaceMap({
   const markersMapRef = useRef<Map<string, import('maplibre-gl').Marker>>(new Map());
   const clusterMarkersRef = useRef<import('maplibre-gl').Marker[]>([]);
   const popupRef = useRef<import('maplibre-gl').Popup | null>(null);
+  const landmarkPopupRef = useRef<import('maplibre-gl').Popup | null>(null);
   const lastCenteredIdRef = useRef<string | null>(null);
 
   const callbacksRef = useRef({ onSelectPlace, onToggleSave, onOpenDetail });
@@ -185,7 +226,6 @@ export function PlaceMap({
   const [mapError, setMapError] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [zoomTier, setZoomTier] = useState<'near' | 'far'>('near');
-  const [landmarkInfo, setLandmarkInfo] = useState<{ name: string; description: string } | null>(null);
 
   const validPlaces = useMemo(
     () => places.filter((p) => isValidCoord(p.lat, p.lng)),
@@ -226,7 +266,30 @@ export function PlaceMap({
             followClick: false,
             cat: initialPlace ? [initialPlace.lng, initialPlace.lat] : [106.6996, 10.776],
             placeCoords: validPlaces.map((p) => [p.lng, p.lat]),
-            onPlace: ({ name, description }) => setLandmarkInfo({ name, description }),
+            onPlace: ({ name, description, coordinates }) => {
+              popupRef.current?.remove();
+              popupRef.current = null;
+              landmarkPopupRef.current?.remove();
+              const screenPt = map.project(coordinates);
+              const preferRight = screenPt.x < map.getContainer().clientWidth * 0.56;
+              const dom = buildLandmarkPopupDom(name, description, () => {
+                landmarkPopupRef.current?.remove();
+                landmarkPopupRef.current = null;
+              });
+              const lp = new maplibregl.Popup({
+                className: 'rmap-popup',
+                closeButton: false,
+                closeOnClick: true,
+                anchor: preferRight ? 'left' : 'right',
+                offset: preferRight ? [34, -36] : [-34, -36],
+                maxWidth: '320px',
+              })
+                .setLngLat(coordinates)
+                .setDOMContent(dom)
+                .addTo(map);
+              lp.getElement().style.zIndex = '100';
+              landmarkPopupRef.current = lp;
+            },
           });
           setMapReady(true);
         });
@@ -241,6 +304,7 @@ export function PlaceMap({
     return () => {
       active = false;
       popupRef.current?.remove();
+      landmarkPopupRef.current?.remove();
       markersMapRef.current.forEach((m) => m.remove());
       markersMapRef.current.clear();
       clusterMarkersRef.current.forEach((m) => m.remove());
@@ -336,6 +400,8 @@ export function PlaceMap({
 
     popupRef.current?.remove();
     popupRef.current = null;
+    landmarkPopupRef.current?.remove();
+    landmarkPopupRef.current = null;
 
     const activePlace = validPlaces.find((p) => p.id === selectedId);
     if (!activePlace) return;
@@ -419,17 +485,6 @@ export function PlaceMap({
   return (
     <View style={styles.wrapper}>
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
-      {landmarkInfo && (
-        <View style={styles.landmarkToast}>
-          <View style={styles.landmarkToastHeader}>
-            <Text style={styles.landmarkToastTitle}>{landmarkInfo.name}</Text>
-            <Pressable onPress={() => setLandmarkInfo(null)} style={styles.landmarkClose}>
-              <Text style={styles.landmarkCloseText}>✕</Text>
-            </Pressable>
-          </View>
-          <Text style={styles.landmarkToastDesc}>{landmarkInfo.description}</Text>
-        </View>
-      )}
       <View style={styles.controlsCol}>
         <Pressable style={styles.ctrlBtn} onPress={handleLocate} accessibilityLabel="Vị trí của tôi">
           <Crosshair size={18} color={theme.textPrimary} strokeWidth={2} />
@@ -450,12 +505,6 @@ export function PlaceMap({
 
 const styles = StyleSheet.create({
   wrapper: { flex: 1, position: 'relative', overflow: 'hidden', backgroundColor: theme.mapLand },
-  landmarkToast: { position: 'absolute', left: 20, bottom: 24, maxWidth: 320, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, borderRadius: 18, padding: 14, gap: 6, zIndex: 75, shadowColor: '#5B3014', shadowOpacity: 0.14, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } },
-  landmarkToastHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  landmarkToastTitle: { fontSize: 15, fontWeight: '700', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
-  landmarkClose: { paddingHorizontal: 4, paddingVertical: 2 },
-  landmarkCloseText: { fontSize: 13, color: theme.textSecondary, fontWeight: '600' },
-  landmarkToastDesc: { fontSize: 13, lineHeight: 19, color: theme.textSecondary, fontFamily: 'Be Vietnam Pro' },
   controlsCol: { position: 'absolute', right: 20, bottom: 38, gap: 10, zIndex: 70 },
   ctrlBtn: { width: 42, height: 42, borderRadius: 999, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, alignItems: 'center', justifyContent: 'center', shadowColor: '#5B3014', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
   zoomGroup: { backgroundColor: theme.surface, borderRadius: 22, borderWidth: 1, borderColor: theme.border, overflow: 'hidden', shadowColor: '#5B3014', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },

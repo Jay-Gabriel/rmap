@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Bookmark, ChevronDown, Coins, List, Map, MapPin, Search, User, X } from 'lucide-react';
 import { FloatingCategoryBar } from '../src/components/FloatingCategoryBar';
-import { MascotCat } from '../src/components/MascotCat.web';
+import { OnekoCat } from '../src/components/OnekoCat.web';
 import { PlaceDetailModal } from '../src/components/PlaceDetailModal';
 import { PlaceMap } from '../src/components/PlaceMap.web';
 import {
@@ -369,7 +369,7 @@ export default function HomeScreen() {
 
             <FloatingCategoryBar active={foodCategory} compact={isMobile} onChange={setFoodCategory} />
 
-            {!isMobile && <MascotCat selectedPlaceName={activePlace?.name} />}
+            {!isMobile && <OnekoCat />}
 
             {isMobile && activePlace && (
               <View style={styles.mobilePopupCard}>

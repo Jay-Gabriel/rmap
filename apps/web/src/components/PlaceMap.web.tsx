@@ -274,7 +274,12 @@ export function PlaceMap({
           center: [106.6996, 10.7775],
           zoom: 14.25,
           antialias: false,
-          maxTileCacheSize: 24,
+          fadeDuration: 0,
+          pixelRatio: Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 1.5),
+          refreshExpiredTiles: false,
+          dragRotate: false,
+          pitchWithRotate: false,
+          maxTileCacheSize: 20,
           attributionControl: { compact: true },
         });
 

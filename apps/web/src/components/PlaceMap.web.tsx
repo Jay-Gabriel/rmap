@@ -282,6 +282,7 @@ export function PlaceMap({
   } | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
+  const [pendingRoutePlace, setPendingRoutePlace] = useState<Place | null>(null);
   const mapLoadedRef = useRef(false);
 
   const validPlaces = useMemo(
@@ -643,19 +644,19 @@ export function PlaceMap({
             reject(new Error('Không lấy được vị trí GPS lúc này.'));
           }
         },
-        { enableHighAccuracy: true, timeout: 7000, maximumAge: 30000 },
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
       );
     });
   }
 
-  async function handleRouteToPlace(place: Place) {
+  async function drawRouteFromOrigin(origin: [number, number], place: Place) {
     routeAbortRef.current?.abort();
     const controller = new AbortController();
     routeAbortRef.current = controller;
     setRouteError(null);
+    setPendingRoutePlace(place);
     setRouteLoading(true);
     try {
-      const origin = userLocation ?? (await requestUserLocation());
       const result = await fetchDrivingRoute(origin, [place.lng, place.lat], controller.signal);
       if (controller.signal.aborted) return;
       setActiveRoute({ place, ...result });
@@ -666,7 +667,7 @@ export function PlaceMap({
         bounds.extend(origin);
         bounds.extend([place.lng, place.lat]);
         for (const pt of result.coordinates) bounds.extend(pt);
-        map.fitBounds(bounds, { padding: { top: 70, bottom: 130, left: 60, right: 60 }, maxZoom: 16, duration: 500 });
+        map.fitBounds(bounds, { padding: { top: 100, bottom: 80, left: 60, right: 60 }, maxZoom: 16, duration: 500 });
       }
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -676,10 +677,25 @@ export function PlaceMap({
     }
   }
 
+  async function handleRouteToPlace(place: Place) {
+    routeAbortRef.current?.abort();
+    setRouteError(null);
+    setPendingRoutePlace(place);
+    setRouteLoading(true);
+    try {
+      const origin = userLocation ?? (await requestUserLocation());
+      await drawRouteFromOrigin(origin, place);
+    } catch (err) {
+      setRouteLoading(false);
+      setRouteError(err instanceof Error ? err.message : 'Không lấy được vị trí GPS lúc này.');
+    }
+  }
+
   function clearRoute() {
     routeAbortRef.current?.abort();
     setActiveRoute(null);
     setRouteError(null);
+    setPendingRoutePlace(null);
     setRouteLoading(false);
   }
 
@@ -717,39 +733,54 @@ export function PlaceMap({
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
 
       {(routeLoading || routeError || activeRoute) && (
-        <View style={styles.routeBanner}>
-          <View style={styles.routeInfo}>
-            <Navigation size={16} color={theme.primary} strokeWidth={2.2} />
-            {routeLoading ? (
-              <Text style={styles.routeTitle}>Đang tìm đường đi ngắn nhất...</Text>
-            ) : routeError ? (
-              <Text style={styles.routeErrorText} numberOfLines={2}>{routeError}</Text>
-            ) : activeRoute ? (
-              <View style={styles.routeTextWrap}>
-                <Text style={styles.routeTitle} numberOfLines={1}>
-                  Đến {activeRoute.place.name}
-                </Text>
-                <Text style={styles.routeMeta}>
-                  {formatRouteDistance(activeRoute.distanceMeters)} · {formatRouteDuration(activeRoute.durationSeconds)}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-          <View style={styles.routeActions}>
-            {activeRoute && (
-              <Pressable
-                style={styles.gmapsBtn}
-                onPress={() => {
-                  void Linking.openURL(buildGoogleMapsDirectionsUrl(activeRoute.place.lat, activeRoute.place.lng));
-                }}
-              >
-                <Text style={styles.gmapsBtnText}>Google Maps</Text>
-                <ExternalLink size={13} color="#FFFFFF" strokeWidth={2.2} />
+        <View style={styles.routeBannerWrap} pointerEvents="box-none">
+          <View style={[styles.routeBanner, Boolean(routeError) && styles.routeBannerError]}>
+            <View style={styles.routeInfo}>
+              <Navigation size={16} color={routeError ? '#D97706' : theme.primary} strokeWidth={2.2} />
+              {routeLoading ? (
+                <Text style={styles.routeTitle}>Đang tìm vị trí & vẽ đường đi...</Text>
+              ) : routeError ? (
+                <Text style={styles.routeErrorText} numberOfLines={2}>{routeError}</Text>
+              ) : activeRoute ? (
+                <View style={styles.routeTextWrap}>
+                  <Text style={styles.routeTitle} numberOfLines={1}>
+                    Đến {activeRoute.place.name}
+                  </Text>
+                  <Text style={styles.routeMeta}>
+                    {formatRouteDistance(activeRoute.distanceMeters)} · {formatRouteDuration(activeRoute.durationSeconds)}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+            <View style={styles.routeActions}>
+              {routeError && pendingRoutePlace && (
+                <Pressable
+                  style={styles.fallbackOriginBtn}
+                  onPress={() => {
+                    const benThanh: [number, number] = [106.698, 10.7725];
+                    setUserLocation(benThanh);
+                    void drawRouteFromOrigin(benThanh, pendingRoutePlace);
+                  }}
+                >
+                  <Text style={styles.fallbackOriginText}>Dùng mốc Q.1</Text>
+                </Pressable>
+              )}
+              {(activeRoute || (routeError && pendingRoutePlace)) && (
+                <Pressable
+                  style={styles.gmapsBtn}
+                  onPress={() => {
+                    const target = activeRoute?.place ?? pendingRoutePlace;
+                    if (target) void Linking.openURL(buildGoogleMapsDirectionsUrl(target.lat, target.lng));
+                  }}
+                >
+                  <Text style={styles.gmapsBtnText}>Google Maps</Text>
+                  <ExternalLink size={13} color="#FFFFFF" strokeWidth={2.2} />
+                </Pressable>
+              )}
+              <Pressable style={styles.routeCloseBtn} onPress={clearRoute} accessibilityLabel="Đóng chỉ đường">
+                <X size={16} color={theme.textSecondary} />
               </Pressable>
-            )}
-            <Pressable style={styles.routeCloseBtn} onPress={clearRoute} accessibilityLabel="Đóng chỉ đường">
-              <X size={16} color={theme.textSecondary} />
-            </Pressable>
+            </View>
           </View>
         </View>
       )}
@@ -783,34 +814,51 @@ const styles = StyleSheet.create({
   controlsCol: { position: 'absolute', right: 20, bottom: 38, gap: 10, zIndex: 70 },
   ctrlBtn: { width: 42, height: 42, borderRadius: 999, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, alignItems: 'center', justifyContent: 'center', shadowColor: '#5B3014', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
   ctrlBtnActive: { borderColor: '#93C5FD', backgroundColor: '#EFF6FF' },
-  routeBanner: {
+  routeBannerWrap: {
     position: 'absolute',
-    left: 20,
-    right: 76,
-    bottom: 24,
-    maxWidth: 520,
+    top: 18,
+    left: 16,
+    right: 16,
+    alignItems: 'center',
+    zIndex: 90,
+  },
+  routeBanner: {
+    width: '100%',
+    maxWidth: 560,
     backgroundColor: theme.surface,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: theme.border,
-    borderRadius: 20,
+    borderRadius: 999,
     paddingVertical: 11,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
-    zIndex: 80,
     shadowColor: '#5B3014',
-    shadowOpacity: 0.14,
-    shadowRadius: 16,
+    shadowOpacity: 0.16,
+    shadowRadius: 18,
     shadowOffset: { width: 0, height: 6 },
+  },
+  routeBannerError: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FCD34D',
   },
   routeInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0 },
   routeTextWrap: { flex: 1, minWidth: 0 },
   routeTitle: { fontSize: 13.5, fontWeight: '700', color: theme.textPrimary },
   routeMeta: { fontSize: 12.5, fontWeight: '500', color: theme.textSecondary, marginTop: 2 },
-  routeErrorText: { flex: 1, fontSize: 13, fontWeight: '500', color: '#B45309' },
+  routeErrorText: { flex: 1, fontSize: 13.5, fontWeight: '600', color: '#92400E' },
   routeActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  fallbackOriginBtn: {
+    backgroundColor: '#FFF9F1',
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
+  fallbackOriginText: { fontSize: 12.5, fontWeight: '600', color: '#92400E' },
   gmapsBtn: {
     flexDirection: 'row',
     alignItems: 'center',

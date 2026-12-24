@@ -611,6 +611,15 @@ export function PlaceMap({
   }, [activeRoute, mapReady]);
 
   useEffect(() => {
+    if (!routeError) return;
+    const timer = setTimeout(() => {
+      setRouteError(null);
+      setPendingRoutePlace(null);
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [routeError]);
+
+  useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady || !cameraTarget) return;
     map.flyTo({
@@ -753,18 +762,6 @@ export function PlaceMap({
               ) : null}
             </View>
             <View style={styles.routeActions}>
-              {routeError && pendingRoutePlace && (
-                <Pressable
-                  style={styles.fallbackOriginBtn}
-                  onPress={() => {
-                    const benThanh: [number, number] = [106.698, 10.7725];
-                    setUserLocation(benThanh);
-                    void drawRouteFromOrigin(benThanh, pendingRoutePlace);
-                  }}
-                >
-                  <Text style={styles.fallbackOriginText}>Dùng mốc Q.1</Text>
-                </Pressable>
-              )}
               {(activeRoute || (routeError && pendingRoutePlace)) && (
                 <Pressable
                   style={styles.gmapsBtn}
@@ -850,15 +847,6 @@ const styles = StyleSheet.create({
   routeMeta: { fontSize: 12.5, fontWeight: '500', color: theme.textSecondary, marginTop: 2 },
   routeErrorText: { flex: 1, fontSize: 13.5, fontWeight: '600', color: '#92400E' },
   routeActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  fallbackOriginBtn: {
-    backgroundColor: '#FFF9F1',
-    borderWidth: 1,
-    borderColor: '#F59E0B',
-    borderRadius: 999,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-  },
-  fallbackOriginText: { fontSize: 12.5, fontWeight: '600', color: '#92400E' },
   gmapsBtn: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Bookmark, Check, ChevronRight, Clock, Copy, ExternalLink, MapPin, Navigation, Play, X } from 'lucide-react';
-import { formatDistance, formatPriceRange, getReviewerCount, type Place } from '../data/mockData';
+import { formatPriceRange, getReviewerCount, type Place } from '../data/mockData';
 import { isSafeHttpsUrl, openSafeHttpsUrl } from '../lib/safeUrl';
 import { theme } from '../theme';
 
@@ -76,7 +76,7 @@ export function PlaceDetailModal({
 
             <View style={styles.statsRow}>
               <Text style={styles.statText}>
-                {formatPriceRange(place)} · {formatDistance(place.distanceMeters)}
+                {formatPriceRange(place)}
               </Text>
               <Text style={styles.statText}>Kiểm tra {place.verifiedAt}</Text>
             </View>
@@ -104,7 +104,7 @@ export function PlaceDetailModal({
                 </View>
                 <View style={styles.videoInfo}>
                   <Text style={styles.videoAuthor}>
-                    {card.reviewerName} · Đăng {card.postedAt} · {card.duration}
+                    {card.reviewerName} · Đăng {card.postedAt}
                   </Text>
                   <Text style={styles.videoNote}>{card.note}</Text>
                 </View>

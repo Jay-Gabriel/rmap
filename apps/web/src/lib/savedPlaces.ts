@@ -1,3 +1,4 @@
+import {canonical} from './rmapStore';
 import type { SaveKind } from '../data/mockData';
 
 const STORAGE_KEY = 'rmap_saved_places_v1';
@@ -7,7 +8,7 @@ function sanitizeSavedMap(input: unknown): Record<string, SaveKind> {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
   const clean: Record<string, SaveKind> = {};
   for (const [key, val] of Object.entries(input as Record<string, unknown>)) {
-    if (val === 'liked' || val === 'interested') clean[key] = val;
+    if (val === 'liked' || val === 'interested') clean[canonical(key)] = val;
   }
   return clean;
 }

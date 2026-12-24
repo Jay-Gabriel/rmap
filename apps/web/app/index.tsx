@@ -16,21 +16,13 @@ import {
   type SaveKind,
 } from '../src/data/mockData';
 import { loadSavedPlaces, persistSavedPlaces } from '../src/lib/savedPlaces';
+import { VIETNAM_REGIONS } from '../src/data/vietnamProvinces';
 import { injectRmapGlobalStyles } from '../src/styles/rmapWebCss';
 import { theme } from '../src/theme';
 
 type NavTab = 'explore' | 'collections' | 'saved';
 type MobileTab = 'map' | 'list' | 'saved' | 'profile';
 type PriceFilter = 'all' | 'under60' | 'under100';
-
-const VIETNAM_REGIONS: { id: string; label: string; target: MapCameraTarget }[] = [
-  { id: 'hcm', label: 'TP.HCM', target: { lng: 106.6996, lat: 10.7775, zoom: 14.25 } },
-  { id: 'hanoi', label: 'Hà Nội', target: { lng: 105.8525, lat: 21.0285, zoom: 14.2 } },
-  { id: 'danang', label: 'Đà Nẵng', target: { lng: 108.2208, lat: 16.06, zoom: 14.2 } },
-  { id: 'dalat', label: 'Đà Lạt', target: { lng: 108.4419, lat: 11.9404, zoom: 14.2 } },
-  { id: 'cantho', label: 'Cần Thơ', target: { lng: 105.7851, lat: 10.0342, zoom: 14.2 } },
-  { id: 'vn', label: 'Toàn Việt Nam', target: { lng: 106.8, lat: 15.9, zoom: 5.4 } },
-];
 
 const rmapLogoImg = require('../assets/chibi/rmap-logo.png');
 const titleCatImg = require('../assets/chibi/title-cat.png');
@@ -51,7 +43,8 @@ export default function HomeScreen() {
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [onlyAc, setOnlyAc] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<'area' | 'price' | 'city' | null>(null);
-  const [activeRegion, setActiveRegion] = useState(VIETNAM_REGIONS[0]);
+  const [activeRegion, setActiveRegion] = useState(VIETNAM_REGIONS[1]);
+  const [cityQuery, setCityQuery] = useState('');
   const [cameraTarget, setCameraTarget] = useState<MapCameraTarget | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(MOCK_PLACES[0].id);
   const [detailPlace, setDetailPlace] = useState<Place | null>(null);
@@ -106,6 +99,12 @@ export default function HomeScreen() {
 
   const activePlace = filteredPlaces.find((p) => p.id === selectedId) ?? null;
   const savedCount = Object.keys(saved).length;
+
+  const filteredRegions = useMemo(() => {
+    const q = normalizeVietnamese(cityQuery);
+    if (!q) return VIETNAM_REGIONS;
+    return VIETNAM_REGIONS.filter((r) => normalizeVietnamese(r.label).includes(q));
+  }, [cityQuery]);
 
   const sidebarContent = (
     <View style={[styles.sidebar, isTablet && styles.sidebarTablet]}>
@@ -335,20 +334,42 @@ export default function HomeScreen() {
               </Pressable>
               {openDropdown === 'city' && (
                 <View style={styles.cityMenu}>
-                  {VIETNAM_REGIONS.map((region) => (
-                    <Pressable
-                      key={region.id}
-                      style={[styles.dropdownOption, activeRegion.id === region.id && styles.dropdownOptionActive]}
-                      onPress={() => {
-                        setActiveRegion(region);
-                        setCameraTarget({ ...region.target });
-                        setSelectedId(null);
-                        setOpenDropdown(null);
-                      }}
-                    >
-                      <Text style={styles.dropdownOptionText}>{region.label}</Text>
-                    </Pressable>
-                  ))}
+                  <View style={styles.citySearchBox}>
+                    <Search size={14} color={theme.textSecondary} />
+                    <TextInput
+                      style={styles.citySearchInput}
+                      value={cityQuery}
+                      onChangeText={setCityQuery}
+                      placeholder="Tìm tỉnh, thành phố..."
+                      placeholderTextColor={theme.textSecondary}
+                    />
+                    {cityQuery.length > 0 && (
+                      <Pressable onPress={() => setCityQuery('')}>
+                        <X size={13} color={theme.textSecondary} />
+                      </Pressable>
+                    )}
+                  </View>
+                  <ScrollView style={styles.cityList} showsVerticalScrollIndicator={false}>
+                    {filteredRegions.length === 0 ? (
+                      <Text style={styles.cityEmpty}>Không tìm thấy tỉnh/thành</Text>
+                    ) : (
+                      filteredRegions.map((region) => (
+                        <Pressable
+                          key={region.id}
+                          style={[styles.dropdownOption, activeRegion.id === region.id && styles.dropdownOptionActive]}
+                          onPress={() => {
+                            setActiveRegion(region);
+                            setCameraTarget({ ...region.target });
+                            setSelectedId(null);
+                            setCityQuery('');
+                            setOpenDropdown(null);
+                          }}
+                        >
+                          <Text style={styles.dropdownOptionText}>{region.label}</Text>
+                        </Pressable>
+                      ))
+                    )}
+                  </ScrollView>
                 </View>
               )}
             </View>
@@ -501,7 +522,11 @@ const styles = StyleSheet.create({
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 16, zIndex: 50 },
   cityDropdownWrap: { position: 'relative' },
   cityWrap: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 12 },
-  cityMenu: { position: 'absolute', top: 42, right: 0, width: 170, backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderColor: theme.border, padding: 6, shadowColor: '#5B3014', shadowOpacity: 0.14, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, zIndex: 80 },
+  cityMenu: { position: 'absolute', top: 42, right: 0, width: 240, backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderColor: theme.border, padding: 8, gap: 6, shadowColor: '#5B3014', shadowOpacity: 0.14, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, zIndex: 80 },
+  citySearchBox: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: theme.background, borderWidth: 1, borderColor: theme.border, borderRadius: 12, paddingHorizontal: 10, height: 36 },
+  citySearchInput: { flex: 1, fontSize: 13, color: theme.textPrimary },
+  cityList: { maxHeight: 280 },
+  cityEmpty: { fontSize: 13, color: theme.textSecondary, textAlign: 'center', paddingVertical: 14 },
   cityText: { fontSize: 15, fontWeight: '600', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
   headerDivider: { width: 1, height: 22, backgroundColor: theme.border },
   userWrap: { flexDirection: 'row', alignItems: 'center', gap: 10 },

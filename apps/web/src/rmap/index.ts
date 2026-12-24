@@ -299,8 +299,10 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
 
   let placeCoords: [number, number][] = options.placeCoords ?? [];
   let cat: [number, number] = options.cat ?? [map.getCenter().lng, map.getCenter().lat];
-  let lastSignature = '';
+  let lastZoomBand = -1;
   let disposed = false;
+  const cachedArt = new Map<string, FeaturePoint>();
+  const cachedPlaces = new Map<string, FeaturePoint>();
 
   function setCat(coords: [number, number]) {
     cat = coords;
@@ -323,26 +325,33 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
   function refresh() {
     if (disposed || map.isMoving() || !map.getSource(PREFIX + 'art')) return;
     const zoom = map.getZoom();
+    const zoomBand = Math.floor(zoom);
     const width = map.getContainer().clientWidth;
     const height = map.getContainer().clientHeight;
     const bounds = map.getBounds();
-    const artFeatures: FeaturePoint[] = [];
-    const placeFeatures: FeaturePoint[] = [];
+
+    if (zoomBand !== lastZoomBand) {
+      lastZoomBand = zoomBand;
+      cachedArt.clear();
+    }
+
+    let placesChanged = false;
+    let artChanged = false;
 
     if (enabled.land && zoom >= 10.5) {
       for (const m of marks) {
-        if (bounds.contains([m.lng, m.lat])) {
-          placeFeatures.push(makePoint([m.lng, m.lat], m.asset, 0, m.name, m.description));
+        const key = `lm:${m.asset}`;
+        if (!cachedPlaces.has(key)) {
+          cachedPlaces.set(key, makePoint([m.lng, m.lat], m.asset, 0, m.name, m.description));
+          placesChanged = true;
         }
       }
 
-      if (zoom >= 10.5) {
-        const seen = new Set<string>();
-        let genericCount = 0;
+      if (zoom >= 10.5 && cachedPlaces.size < 180) {
+        let addedNow = 0;
         for (const f of map.querySourceFeatures('osm', { sourceLayer: 'poi' })) {
           if (f.geometry.type !== 'Point') continue;
           const p = f.geometry.coordinates as [number, number];
-          if (!bounds.contains(p)) continue;
           const props = f.properties as Record<string, unknown> | undefined;
           const name = String(props?.['name:vi'] ?? props?.name ?? '').trim();
           const cls = String(props?.class ?? '');
@@ -352,31 +361,36 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
               ? 'pagoda'
               : POI_ICONS[cls] || POI_ICONS[sub];
           if (!assetKey || !name) continue;
-          const dedup = `${name}:${p[0].toFixed(3)}:${p[1].toFixed(3)}`;
-          if (seen.has(dedup)) continue;
+          const dedup = `poi:${name}:${p[0].toFixed(3)}:${p[1].toFixed(3)}`;
+          if (cachedPlaces.has(dedup)) continue;
           if (marks.some((m) => Math.hypot(m.lng - p[0], m.lat - p[1]) < 0.0018)) continue;
-          seen.add(dedup);
-          placeFeatures.push(
+          cachedPlaces.set(
+            dedup,
             makePoint(p, assetKey, 5, name, 'Địa điểm nổi bật trong khu vực.'),
           );
-          if (++genericCount >= 16) break;
+          placesChanged = true;
+          if (++addedNow >= 18 || cachedPlaces.size >= 180) break;
         }
       }
     }
 
-    if (enabled.trees && zoom >= 9) {
-      const n = 2 ** (Math.floor(zoom) + 3);
-      const first = Math.floor(((bounds.getWest() + 180) / 360) * n);
-      const end = Math.ceil(((bounds.getEast() + 180) / 360) * n);
+    if (enabled.trees && zoom >= 9 && cachedArt.size < 1400) {
+      const padLng = (bounds.getEast() - bounds.getWest()) * 0.25;
+      const padLat = (bounds.getNorth() - bounds.getSouth()) * 0.25;
+      const n = 2 ** (zoomBand + 3);
+      const first = Math.floor(((bounds.getWest() - padLng + 180) / 360) * n);
+      const end = Math.ceil(((bounds.getEast() + padLng + 180) / 360) * n);
       const toRow = (lat: number) =>
         Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) * n) / 2);
-      const top = toRow(bounds.getNorth());
-      const bottom = toRow(bounds.getSouth());
-      const budget = zoom >= 18 ? 140 : 560;
+      const top = toRow(Math.min(85, bounds.getNorth() + padLat));
+      const bottom = toRow(Math.max(-85, bounds.getSouth() - padLat));
+      const budget = zoom >= 18 ? 140 : 580;
       const step = Math.max(1, Math.ceil(Math.sqrt(((end - first + 1) * (bottom - top + 1)) / budget)));
 
       for (let i = Math.floor(first / step) * step; i <= end; i += step) {
         for (let j = Math.floor(top / step) * step; j <= bottom; j += step) {
+          const cellKey = `${zoomBand}:${i}:${j}`;
+          if (cachedArt.has(cellKey)) continue;
           const seed = hashCoords(i, j);
           const lng = ((i + 0.2 + (0.6 * (seed % 97)) / 97) * 360) / n - 180;
           const lat =
@@ -386,24 +400,31 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
           if (placeCoords.some(([px, py]) => Math.hypot(px - lng, py - lat) < 0.00075)) continue;
 
           const pt = map.project([lng, lat]);
-          if (pt.x < 12 || pt.y < 12 || pt.x > width - 12 || pt.y > height - 12) continue;
+          if (pt.x < -width * 0.2 || pt.y < -height * 0.2 || pt.x > width * 1.2 || pt.y > height * 1.2) continue;
 
           const assetKey = pickTerrainAsset(map.queryRenderedFeatures(pt, { layers: probes }), seed, zoom);
-          if (assetKey) artFeatures.push(makePoint([lng, lat], assetKey));
+          if (assetKey) {
+            cachedArt.set(cellKey, makePoint([lng, lat], assetKey));
+            artChanged = true;
+          }
         }
       }
     }
 
-    placeFeatures.sort(
-      (a, b) => a.properties.priority - b.properties.priority || a.properties.title.localeCompare(b.properties.title),
-    );
+    if (artChanged || !enabled.trees) {
+      (map.getSource(PREFIX + 'art') as GeoJSONSource | undefined)?.setData(
+        toCollection(enabled.trees ? Array.from(cachedArt.values()) : []),
+      );
+    }
 
-    const signature = `${Math.floor(zoom)}:${artFeatures.length}:${placeFeatures.map((p) => p.properties.title).join('|')}:${bounds.getWest().toFixed(3)}:${bounds.getNorth().toFixed(3)}`;
-    if (signature === lastSignature) return;
-    lastSignature = signature;
-
-    (map.getSource(PREFIX + 'art') as GeoJSONSource | undefined)?.setData(toCollection(artFeatures));
-    (map.getSource(PREFIX + 'places') as GeoJSONSource | undefined)?.setData(toCollection(placeFeatures));
+    if (placesChanged || !enabled.land) {
+      const placeList = enabled.land
+        ? Array.from(cachedPlaces.values()).sort(
+            (a, b) => a.properties.priority - b.properties.priority || a.properties.title.localeCompare(b.properties.title),
+          )
+        : [];
+      (map.getSource(PREFIX + 'places') as GeoJSONSource | undefined)?.setData(toCollection(placeList));
+    }
   }
 
   function handleClick(e: MapMouseEvent) {
@@ -427,8 +448,11 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
     if (disposed) return;
     disposed = true;
     map.off('idle', refresh);
+    map.off('moveend', refresh);
     map.off('click', handleClick);
     options.signal?.removeEventListener('abort', destroy);
+    cachedArt.clear();
+    cachedPlaces.clear();
     if (map.getStyle()) {
       for (const layerId of [...addedLayers].reverse()) {
         if (map.getLayer(layerId)) map.removeLayer(layerId);
@@ -443,6 +467,7 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
   }
 
   map.on('idle', refresh);
+  map.on('moveend', refresh);
   map.on('click', handleClick);
   options.signal?.addEventListener('abort', destroy, { once: true });
   setCat(cat);

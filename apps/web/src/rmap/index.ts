@@ -129,10 +129,11 @@ function pickTerrainAsset(features: MapGeoJSONFeature[], seed: number, zoom: num
   if (anyTag('scrub', 'heath', 'grass', 'grassland', 'meadow', 'park', 'recreation_ground', 'garden') || hasLayer('park')) {
     return ['tree', 'bush', 'blossom', 'tree', 'pine'][seed % 5];
   }
-  if (zoom < 12 || zoom >= 18) return null;
-  if (anyTag('industrial')) return seed % 3 === 0 ? 'factory' : null;
+  if (zoom < 10.5 || zoom >= 18) return null;
+  const urbanMod = zoom < 12 ? 5 : 3;
+  if (anyTag('industrial')) return seed % urbanMod === 0 ? 'factory' : null;
   if (hasLayer('building') || anyTag('residential', 'commercial', 'retail')) {
-    return seed % 3 === 0 ? (anyTag('commercial', 'retail') ? 'town' : 'home') : null;
+    return seed % urbanMod === 0 ? (anyTag('commercial', 'retail') ? 'town' : 'home') : null;
   }
   return null;
 }
@@ -335,7 +336,7 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
         }
       }
 
-      if (zoom >= 12.5) {
+      if (zoom >= 10.5) {
         const seen = new Set<string>();
         let genericCount = 0;
         for (const f of map.querySourceFeatures('osm', { sourceLayer: 'poi' })) {
@@ -358,7 +359,7 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
           placeFeatures.push(
             makePoint(p, assetKey, 5, name, 'Địa điểm nổi bật trong khu vực.'),
           );
-          if (++genericCount >= 10) break;
+          if (++genericCount >= 16) break;
         }
       }
     }
@@ -371,7 +372,7 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
         Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) * n) / 2);
       const top = toRow(bounds.getNorth());
       const bottom = toRow(bounds.getSouth());
-      const budget = zoom >= 18 ? 140 : 420;
+      const budget = zoom >= 18 ? 140 : 560;
       const step = Math.max(1, Math.ceil(Math.sqrt(((end - first + 1) * (bottom - top + 1)) / budget)));
 
       for (let i = Math.floor(first / step) * step; i <= end; i += step) {

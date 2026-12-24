@@ -347,7 +347,7 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
         }
       }
 
-      if (zoom >= 10.5 && cachedPlaces.size < 180) {
+      if (zoom >= 10.5) {
         let addedNow = 0;
         for (const f of map.querySourceFeatures('osm', { sourceLayer: 'poi' })) {
           if (f.geometry.type !== 'Point') continue;
@@ -364,17 +364,25 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
           const dedup = `poi:${name}:${p[0].toFixed(3)}:${p[1].toFixed(3)}`;
           if (cachedPlaces.has(dedup)) continue;
           if (marks.some((m) => Math.hypot(m.lng - p[0], m.lat - p[1]) < 0.0018)) continue;
+          if (cachedPlaces.size >= 180) {
+            for (const oldKey of cachedPlaces.keys()) {
+              if (!oldKey.startsWith('lm:')) {
+                cachedPlaces.delete(oldKey);
+                break;
+              }
+            }
+          }
           cachedPlaces.set(
             dedup,
             makePoint(p, assetKey, 5, name, 'Địa điểm nổi bật trong khu vực.'),
           );
           placesChanged = true;
-          if (++addedNow >= 18 || cachedPlaces.size >= 180) break;
+          if (++addedNow >= 18) break;
         }
       }
     }
 
-    if (enabled.trees && zoom >= 9 && cachedArt.size < 1400) {
+    if (enabled.trees && zoom >= 9) {
       const padLng = (bounds.getEast() - bounds.getWest()) * 0.25;
       const padLat = (bounds.getNorth() - bounds.getSouth()) * 0.25;
       const n = 2 ** (zoomBand + 3);
@@ -404,6 +412,10 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
 
           const assetKey = pickTerrainAsset(map.queryRenderedFeatures(pt, { layers: probes }), seed, zoom);
           if (assetKey) {
+            if (cachedArt.size >= 1400) {
+              const oldest = cachedArt.keys().next().value;
+              if (oldest) cachedArt.delete(oldest);
+            }
             cachedArt.set(cellKey, makePoint([lng, lat], assetKey));
             artChanged = true;
           }

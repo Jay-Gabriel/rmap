@@ -112,8 +112,8 @@ export function mountRMapOverlay(
     if (disposed || !ready) return;
     const zoom = map.getZoom();
 
-    if (flags.land && zoom >= 13.8 && map.getLayer('rmap-local-poi') && genericPoiFeatures.length < 6) {
-      let added = false;
+    if (flags.land && zoom >= 13.8 && map.getLayer('rmap-local-poi') && genericPoiFeatures.length < 120) {
+      let addedInView = 0;
       for (const f of map.queryRenderedFeatures({ layers: ['rmap-local-poi'] })) {
         if (f.geometry.type !== 'Point') continue;
         const coords = f.geometry.coordinates as [number, number];
@@ -129,16 +129,16 @@ export function mountRMapOverlay(
           geometry: { type: 'Point', coordinates: coords },
           properties: { icon: 'rmap-building', name: label, priority: 0 },
         });
-        added = true;
-        if (genericPoiFeatures.length >= 6) break;
+        addedInView++;
+        if (addedInView >= 6 || genericPoiFeatures.length >= 120) break;
       }
-      if (added) {
+      if (addedInView > 0) {
         const src = map.getSource(SRC_LANDMARKS) as GeoJSONSource | undefined;
         src?.setData({ type: 'FeatureCollection', features: buildLandmarkFeatures() });
       }
     }
 
-    if (flags.trees && zoom >= 13.8 && allTreeFeatures.length < 180) {
+    if (flags.trees && zoom >= 13.8 && allTreeFeatures.length < 800) {
       const greenLayers = ['green', 'trees', 'garden'].filter((id) => Boolean(map.getLayer(id)));
       const blockerLayers = ['river', 'canal', 'lane-rim', 'street-rim', 'avenue-rim'].filter((id) =>
         Boolean(map.getLayer(id)),

@@ -4,7 +4,7 @@ import { Bookmark, ChevronDown, Coins, List, Map, MapPin, Search, User, X } from
 import { FloatingCategoryBar } from '../src/components/FloatingCategoryBar';
 import { OnekoCat } from '../src/components/OnekoCat.web';
 import { PlaceDetailModal } from '../src/components/PlaceDetailModal';
-import { PlaceMap } from '../src/components/PlaceMap.web';
+import { PlaceMap, type MapCameraTarget } from '../src/components/PlaceMap.web';
 import {
   formatDistance,
   formatPriceRange,
@@ -22,6 +22,15 @@ import { theme } from '../src/theme';
 type NavTab = 'explore' | 'collections' | 'saved';
 type MobileTab = 'map' | 'list' | 'saved' | 'profile';
 type PriceFilter = 'all' | 'under60' | 'under100';
+
+const VIETNAM_REGIONS: { id: string; label: string; target: MapCameraTarget }[] = [
+  { id: 'hcm', label: 'TP.HCM', target: { lng: 106.6996, lat: 10.7775, zoom: 14.25 } },
+  { id: 'hanoi', label: 'Hà Nội', target: { lng: 105.8525, lat: 21.0285, zoom: 14.2 } },
+  { id: 'danang', label: 'Đà Nẵng', target: { lng: 108.2208, lat: 16.06, zoom: 14.2 } },
+  { id: 'dalat', label: 'Đà Lạt', target: { lng: 108.4419, lat: 11.9404, zoom: 14.2 } },
+  { id: 'cantho', label: 'Cần Thơ', target: { lng: 105.7851, lat: 10.0342, zoom: 14.2 } },
+  { id: 'vn', label: 'Toàn Việt Nam', target: { lng: 106.8, lat: 15.9, zoom: 5.4 } },
+];
 
 const rmapLogoImg = require('../assets/chibi/rmap-logo.png');
 const titleCatImg = require('../assets/chibi/title-cat.png');
@@ -41,7 +50,9 @@ export default function HomeScreen() {
   const [foodCategory, setFoodCategory] = useState<FoodCategory>('all');
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [onlyAc, setOnlyAc] = useState(false);
-  const [openDropdown, setOpenDropdown] = useState<'area' | 'price' | null>(null);
+  const [openDropdown, setOpenDropdown] = useState<'area' | 'price' | 'city' | null>(null);
+  const [activeRegion, setActiveRegion] = useState(VIETNAM_REGIONS[0]);
+  const [cameraTarget, setCameraTarget] = useState<MapCameraTarget | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(MOCK_PLACES[0].id);
   const [detailPlace, setDetailPlace] = useState<Place | null>(null);
   const [saved, setSaved] = useState<Record<string, SaveKind>>({});
@@ -313,9 +324,33 @@ export default function HomeScreen() {
           </View>
 
           <View style={styles.headerRight}>
-            <View style={styles.cityWrap}>
-              <MapPin size={17} color={theme.textPrimary} strokeWidth={1.8} />
-              <Text style={styles.cityText}>TP.HCM</Text>
+            <View style={styles.cityDropdownWrap}>
+              <Pressable
+                style={styles.cityWrap}
+                onPress={() => setOpenDropdown(openDropdown === 'city' ? null : 'city')}
+              >
+                <MapPin size={17} color={theme.textPrimary} strokeWidth={1.8} />
+                <Text style={styles.cityText}>{activeRegion.label}</Text>
+                <ChevronDown size={15} color={theme.textSecondary} />
+              </Pressable>
+              {openDropdown === 'city' && (
+                <View style={styles.cityMenu}>
+                  {VIETNAM_REGIONS.map((region) => (
+                    <Pressable
+                      key={region.id}
+                      style={[styles.dropdownOption, activeRegion.id === region.id && styles.dropdownOptionActive]}
+                      onPress={() => {
+                        setActiveRegion(region);
+                        setCameraTarget({ ...region.target });
+                        setSelectedId(null);
+                        setOpenDropdown(null);
+                      }}
+                    >
+                      <Text style={styles.dropdownOptionText}>{region.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
             </View>
             <View style={styles.headerDivider} />
             <View style={styles.userWrap}>
@@ -337,6 +372,7 @@ export default function HomeScreen() {
               selectedId={selectedId}
               saved={saved}
               isMobile={isMobile}
+              cameraTarget={cameraTarget}
               onSelectPlace={setSelectedId}
               onToggleSave={toggleSave}
               onOpenDetail={setDetailPlace}
@@ -462,8 +498,10 @@ const styles = StyleSheet.create({
   navText: { fontSize: 15, fontWeight: '500', color: theme.textSecondary, fontFamily: 'Be Vietnam Pro' },
   navTextActive: { color: theme.primary, fontWeight: '600' },
   navUnderline: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 3.5, borderRadius: 99, backgroundColor: theme.primary },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  cityWrap: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 16, zIndex: 50 },
+  cityDropdownWrap: { position: 'relative' },
+  cityWrap: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 12 },
+  cityMenu: { position: 'absolute', top: 42, right: 0, width: 170, backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderColor: theme.border, padding: 6, shadowColor: '#5B3014', shadowOpacity: 0.14, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, zIndex: 80 },
   cityText: { fontSize: 15, fontWeight: '600', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
   headerDivider: { width: 1, height: 22, backgroundColor: theme.border },
   userWrap: { flexDirection: 'row', alignItems: 'center', gap: 10 },

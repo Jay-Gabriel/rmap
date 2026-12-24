@@ -6,11 +6,18 @@ import { getReviewerCount } from '../data/mockData';
 import { mountRMapOverlay, type RMapOverlayController } from '../lib/rmapOverlay';
 import { theme } from '../theme';
 
+export interface MapCameraTarget {
+  lng: number;
+  lat: number;
+  zoom: number;
+}
+
 interface PlaceMapProps {
   places: Place[];
   selectedId: string | null;
   saved: Record<string, SaveKind>;
   isMobile: boolean;
+  cameraTarget?: MapCameraTarget | null;
   onSelectPlace: (id: string | null) => void;
   onToggleSave: (id: string) => void;
   onOpenDetail: (place: Place) => void;
@@ -222,6 +229,7 @@ export function PlaceMap({
   selectedId,
   saved,
   isMobile,
+  cameraTarget,
   onSelectPlace,
   onToggleSave,
   onOpenDetail,
@@ -463,6 +471,16 @@ export function PlaceMap({
     popup.getElement().style.zIndex = '100';
     popupRef.current = popup;
   }, [validPlaces, selectedId, saved, isMobile, mapReady, zoomTier]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || !cameraTarget) return;
+    map.flyTo({
+      center: [cameraTarget.lng, cameraTarget.lat],
+      zoom: cameraTarget.zoom,
+      duration: 650,
+    });
+  }, [cameraTarget, mapReady]);
 
   function handleZoom(delta: number) {
     const map = mapRef.current;

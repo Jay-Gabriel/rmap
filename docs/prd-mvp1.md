@@ -19,15 +19,15 @@
 - Đăng nhập Google / tài khoản người xem, đồng bộ danh sách lưu giữa nhiều thiết bị.
 - Top trending, bảng xếp hạng theo lượt xem, bình chọn nhóm.
 - Smart Keyword Tags tự động sinh thẳng lên giao diện công khai từ review chưa duyệt.
-- Thu thập video tự động từ TikTok hoặc cổng tự quản trị cho reviewer/chủ quán.
+- Thu thập video tự động từ TikTok.
 
 ## 2. Phân quyền
 
 | Vai trò | Quyền trong MVP 1 |
 |---|---|
 | **Người xem (Guest)** | Đọc dữ liệu đã xuất bản, tìm/lọc, lưu trên trình duyệt, mở link ngoài, gửi báo sai. Không cần đăng nhập. |
-| **Reviewer** | Duyệt bộ sưu tập và yêu cầu sửa/gỡ clip qua tin nhắn; quản trị viên cập nhật tại backend. |
-| **Chủ quán** | Báo sai địa chỉ/trạng thái hoạt động kèm bằng chứng. Không có quyền xóa review bất lợi. |
+| **Reviewer** | Quản lý hồ sơ được giao, bộ sưu tập và clip của mình qua bản nháp chờ duyệt. |
+| **Chủ quán** | Đề xuất tạo, sửa, tạm đóng và gỡ chi nhánh được giao. Không có quyền xóa review bất lợi. |
 | **Quản trị viên (Admin)** | Nhập/chuẩn hóa dữ liệu, chạy công cụ AI tóm tắt & gắn nhãn, duyệt xuất bản, tạm ẩn chỉ đường hoặc gỡ clip, xử lý `reports`. |
 
 ## 3. Yêu cầu chức năng (F1 – F7)
@@ -95,3 +95,7 @@
 - **Hiệu năng & Khả năng phục hồi:** Cache dữ liệu công khai bằng Redis (có TTL và xóa cache khi cập nhật dữ liệu); mất Redis hệ thống vẫn trả kết quả từ PostgreSQL. Đo riêng thời gian cold start nếu backend dùng gói cloud miễn phí (Render Free).
 - **Observability & K8s local:** Tích hợp OpenTelemetry → Collector → Jaeger để trace request qua API → Redis → PostgreSQL. Đóng gói chạy thử local bằng `k3d` + `Helm` (readiness/liveness probe, không lưu secrets vào chart/git).
 - **Bảo mật & Quyền riêng tư:** Bật RLS trên Supabase nếu có truy cập trực tiếp; khóa quản trị chỉ giữ phía server; CORS giới hạn đúng domain Web. **Tuyệt đối không ghi** tọa độ GPS chính xác, tham số SQL, token hoặc nội dung báo sai vào log/trace/cache dùng chung. Không lưu lịch sử di chuyển; tuân thủ nguyên tắc bảo vệ dữ liệu cá nhân theo Luật 91/2025/QH15.
+
+## Tự quản có kiểm duyệt
+
+Admin mời email Google và cấp quyền từng hồ sơ hoặc chi nhánh. Đối tác lưu nháp, xem trước và gửi duyệt. Admin khác người gửi kiểm tra nguồn, quyền ảnh, chi nhánh và ngày đăng clip trước khi duyệt. Từ chối phải có lý do. Bản công khai giữ nguyên trong lúc chờ. Khi có thay đổi đồng thời, bản cũ phải được đối chiếu lại. Lưu lịch sử từng quyết định.

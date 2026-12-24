@@ -161,3 +161,8 @@
 - **Thiết bị bắt buộc kiểm tra:** Chrome Android, Safari iOS, in-app browser của TikTok, trình duyệt Desktop (Chrome/Safari).
 - **Test có đối chứng (8–10 người):** Luân phiên 3 đề (thương hiệu có nhiều chi nhánh) giữa **Web RMap** và **Cách tìm cũ** (đảo thứ tự và địa điểm). Đo: (1) chọn đúng chi nhánh ngay lần đầu, (2) thời gian ở các cặp cùng đúng, (3) các câu hỏi/vướng mắc phát sinh.
 - **Test tự do (40–50 người):** Gắn UTM theo nguồn (bio reviewer, tin nhắn, nhóm cộng đồng, Threads), đo tỷ lệ mở hồ sơ quán, tỷ lệ bấm video/chỉ đường và tỷ lệ tự quay lại sau 7 ngày.
+
+## Cập nhật trang cá nhân và khu quản lý
+
+M2 có header riêng, ảnh bìa, avatar, giới thiệu, ba thống kê mở ba tab tương ứng. Tổng quan hiển thị mỗi bộ một lần và các clip mới. Bấm bộ mở M1 theo đúng tác giả và chủ đề. M3 ưu tiên clip của tác giả đã chọn, tách sao chép địa chỉ khỏi chia sẻ liên kết.
+Khu quản lý tách khỏi trang khách, có menu thu gọn trên mobile. Khi thay ảnh từ máy hoặc URL phải xác nhận quyền sử dụng và xem trước. Video chỉ cần link gốc, chi nhánh và ghi chú tùy chọn. Không nhập thời lượng. Admin đối chiếu ngày đăng.

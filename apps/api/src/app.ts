@@ -1,3 +1,4 @@
+import {revisions} from './revisions.js';
 import {auth} from './auth.js';
 import {publicApi} from './catalog.js';
 import {ZodError} from 'zod';
@@ -43,7 +44,7 @@ export function createApp() {
   app.use('/v1',(req,res,next)=>{
     if(req.method!=='GET' && req.headers.origin!==env.corsOrigin) return void res.sendStatus(403);
     next();
-  },auth);
+  },auth,revisions);
   const errors: express.ErrorRequestHandler=(err,_req,res,_next)=>{
     if(err instanceof ZodError) return void res.status(400).json({error:'Kiểm tra lại '+err.issues[0].path.join('.')});
     const status=err.code==='23505'?409:err.status??500;

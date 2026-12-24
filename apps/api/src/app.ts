@@ -1,3 +1,8 @@
+import {media} from './media.js';
+import {revisions} from './revisions.js';
+import {auth} from './auth.js';
+import {publicApi} from './catalog.js';
+import {ZodError} from 'zod';
 import cors from 'cors';
 import express from 'express';
 import { env } from './config/env.js';
@@ -14,7 +19,7 @@ export function createApp() {
     res.setHeader('Referrer-Policy', 'no-referrer');
     next();
   });
-  app.use(cors({ origin: env.corsOrigin }));
+  app.use(cors({ origin: env.corsOrigin, credentials:true }));
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/health', async (_req, res) => {
@@ -36,5 +41,17 @@ export function createApp() {
     });
   });
 
+  app.use('/v1',publicApi);
+  app.use('/v1',(req,res,next)=>{
+    if(req.method!=='GET' && req.headers.origin!==env.corsOrigin) return void res.sendStatus(403);
+    next();
+  },auth,revisions,media);
+  const errors: express.ErrorRequestHandler=(err,_req,res,_next)=>{
+    if(err instanceof ZodError) return void res.status(400).json({error:'Kiểm tra lại '+err.issues[0].path.join('.')});
+    const status=err.code==='23505'?409:err.status??500;
+    if(status>=500) console.error('API error',err.code??err.name);
+    res.status(status).json({error:status===413?'Dữ liệu quá lớn':err.public?err.message:status===409?'Nội dung trùng hoặc đã được gửi':'Không thể xử lý yêu cầu'});
+  };
+  app.use(errors);
   return app;
 }

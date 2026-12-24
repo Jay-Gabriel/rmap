@@ -1,0 +1,88 @@
+name: Profile acceptance
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: profile-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate self-check for current revision
+        env:
+          REPORT: ${{ github.event.pull_request.body }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          grep -Fq "$SHA" <<<"$REPORT"
+          for label in Cỡ Dọn 'Ca thật' 'Ca xấu'; do
+            grep -Eq "^[[:space:]*-]*$label[* ]*—[[:space:]]*[^[:space:]]" <<<"$REPORT"
+          done
+  verify:
+    needs: evidence
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgis/postgis:16-3.4-alpine
+        env:
+          POSTGRES_USER: rmap
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: profile_test
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U rmap -d profile_test" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    env:
+      E: /tmp/profile
+      TEST_DATABASE_URL: postgresql://rmap:test@localhost:5432/profile_test
+      DATABASE_URL: postgresql://rmap:test@localhost:5432/profile_test
+      CORS_ORIGIN: http://localhost:8083
+      EXPO_PUBLIC_API_URL: http://localhost:4101/v1
+      PORT: 4101
+      S3_ENDPOINT: http://127.0.0.1:9900
+      S3_ACCESS_KEY: S3RVER
+      S3_SECRET_KEY: S3RVER
+      S3_BUCKET: rmap
+      NODE_PATH: /tmp/profile/node_modules
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build and test database
+        run: |
+          for app in apps/api apps/web; do
+            (cd "$app" && npm install && npm run typecheck && npm run build)
+          done
+          (cd apps/api && node tests/profile.mjs)
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE rmap_profile_dev'
+          demo_url="${TEST_DATABASE_URL%/*}/rmap_profile_dev"
+          cat infra/postgres/*.sql | psql "$demo_url" -v ON_ERROR_STOP=1
+          (cd apps/api && DATABASE_URL="$demo_url" node tests/demo.mjs)
+      - name: Browser and storage integration
+        run: |
+          mkdir -p "$E/s3/rmap"
+          npm install --prefix "$E" playwright s3rver
+          "$E/node_modules/.bin/playwright" install --with-deps chromium webkit
+          cat infra/postgres/*.sql | psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1
+          node apps/api/tests/browser-fixtures.mjs
+          "$E/node_modules/.bin/s3rver" -d "$E/s3" -p 9900 -a 127.0.0.1 &
+          node apps/api/dist/server.js &
+          (cd apps/web && npx expo start --web --port 8083) &
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 2 http://localhost:4101/health
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 2 "$CORS_ORIGIN"
+          (cd apps/api && node tests/media.mjs)
+          node apps/web/tests/profiles.cjs public
+          ENGINE=webkit node apps/web/tests/profiles.cjs public
+          node apps/web/tests/profiles.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: profile-${{ github.event.pull_request.head.sha }}
+          path: /tmp/profile/*.png

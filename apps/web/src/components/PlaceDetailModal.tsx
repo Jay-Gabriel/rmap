@@ -1,22 +1,25 @@
 import { useEffect, useState } from 'react';
-import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Bookmark, Check, Clock, Copy, ExternalLink, MapPin, Navigation, Play, X } from 'lucide-react';
-import { formatDistance, formatPriceRange, getReviewerCount, type Place } from '../data/mockData';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Bookmark, Check, ChevronRight, Clock, Copy, ExternalLink, MapPin, Navigation, Play, X } from 'lucide-react';
+import { formatPriceRange, getReviewerCount, type Place } from '../data/mockData';
+import { isSafeHttpsUrl, openSafeHttpsUrl } from '../lib/safeUrl';
 import { theme } from '../theme';
-
-function openSafeHttpsUrl(url: string) {
-  if (!url.startsWith('https://')) return;
-  void Linking.openURL(url);
-}
 
 interface PlaceDetailModalProps {
   place: Place | null;
   isSaved: boolean;
   onClose: () => void;
   onToggleSave: (id: string) => void;
+  onOpenFullPage?: (place: Place) => void;
 }
 
-export function PlaceDetailModal({ place, isSaved, onClose, onToggleSave }: PlaceDetailModalProps) {
+export function PlaceDetailModal({
+  place,
+  isSaved,
+  onClose,
+  onToggleSave,
+  onOpenFullPage,
+}: PlaceDetailModalProps) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -73,7 +76,7 @@ export function PlaceDetailModal({ place, isSaved, onClose, onToggleSave }: Plac
 
             <View style={styles.statsRow}>
               <Text style={styles.statText}>
-                {formatPriceRange(place)} · {formatDistance(place.distanceMeters)}
+                {formatPriceRange(place)}
               </Text>
               <Text style={styles.statText}>Kiểm tra {place.verifiedAt}</Text>
             </View>
@@ -101,7 +104,7 @@ export function PlaceDetailModal({ place, isSaved, onClose, onToggleSave }: Plac
                 </View>
                 <View style={styles.videoInfo}>
                   <Text style={styles.videoAuthor}>
-                    {card.reviewerName} · Đăng {card.postedAt} · {card.duration}
+                    {card.reviewerName} · Đăng {card.postedAt}
                   </Text>
                   <Text style={styles.videoNote}>{card.note}</Text>
                 </View>
@@ -123,8 +126,8 @@ export function PlaceDetailModal({ place, isSaved, onClose, onToggleSave }: Plac
                   <Text style={styles.lockedText}>Đang xác minh lại địa chỉ</Text>
                 </View>
               )}
-              {place.shopeefoodUrl && (
-                <Pressable style={styles.secondaryBtn} onPress={() => openSafeHttpsUrl(place.shopeefoodUrl!)}>
+              {isSafeHttpsUrl(place.shopeefoodUrl) && (
+                <Pressable style={styles.secondaryBtn} onPress={() => openSafeHttpsUrl(place.shopeefoodUrl)}>
                   <Text style={styles.secondaryBtnText}>ShopeeFood</Text>
                 </Pressable>
               )}
@@ -132,6 +135,12 @@ export function PlaceDetailModal({ place, isSaved, onClose, onToggleSave }: Plac
                 {copied ? <Check size={14} color="#15803D" /> : <Copy size={14} color={theme.textPrimary} />}
                 <Text style={styles.secondaryBtnText}>{copied ? 'Đã chép địa chỉ' : 'Chép địa chỉ'}</Text>
               </Pressable>
+              {onOpenFullPage && (
+                <Pressable style={styles.secondaryBtn} onPress={() => onOpenFullPage(place)}>
+                  <Text style={styles.secondaryBtnText}>Xem trang đầy đủ</Text>
+                  <ChevronRight size={14} color={theme.textPrimary} />
+                </Pressable>
+              )}
             </View>
           </ScrollView>
         </Pressable>

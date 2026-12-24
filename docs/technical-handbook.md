@@ -87,7 +87,7 @@ rmap/
 
 ## 4. Kỹ thuật Backend & Hạ tầng (`infra/`, `apps/api/`)
 
-- **Docker Compose (`infra/docker-compose.yml`):** Chạy 2 container cô lập `postgis/postgis:16-3.4-alpine` (cổng `5432`) và `redis:7-alpine` (cổng `6379`) có `healthcheck` và `volumes` giữ dữ liệu bền vững; gắn `./postgres` vào `/docker-entrypoint-initdb.d` để tự nạp `01_schema.sql` và `02_seed.sql` lần đầu.
+- **Docker Compose (`infra/docker-compose.yml`):** Chạy MinIO nội bộ cùng `postgis/postgis:16-3.4-alpine` (cổng `5432`) và `redis:7-alpine` (cổng `6379`) có `healthcheck` và `volumes` giữ dữ liệu bền vững; gắn `./postgres` vào `/docker-entrypoint-initdb.d` để tự nạp `01_schema.sql` và `02_seed.sql` lần đầu.
 - **PostgreSQL + PostGIS:** Lưu tọa độ quán bằng kiểu `GEOGRAPHY(Point, 4326)` có chỉ mục **GiST** để lọc bán kính (`ST_DWithin`) và sắp xếp khoảng cách (`ST_Distance`) tính theo mét thực tế. Dùng SQL View `public_places_summary` tự động tính `video_count`, `reviewer_count` (`COUNT(DISTINCT reviewer_id)`) và chỉ công khai quán còn ít nhất 1 video hợp lệ.
 - **Connection Pool (`pg.Pool`):** Giữ sẵn tối đa 10 kết nối TCP tái sử dụng tới Postgres thay vì bắt tay TCP mới cho mỗi request.
 - **Redis Cache & Graceful Degradation (`ioredis`):** Tắt `enableOfflineQueue: false`, đặt timeout ngắn `1500ms` và bắt sự kiện `.on('error')` để khi Redis tắt, server **không crash** mà trả `HTTP 200` (`status: "degraded"`) và đọc thẳng từ Postgres.
@@ -108,3 +108,23 @@ rmap/
 
 - **[apps/web/app.config.js](file:///home/jay/Projects/rmap/apps/web/app.config.js):** Đọc biến `EXPO_BASE_URL` động — ở local không set thì chạy ở `/`, khi deploy lên GitHub Pages set `EXPO_BASE_URL=/rmap` để toàn bộ bundle và asset `./rmap/...` khớp đúng đường dẫn `/rmap/`.
 - **[.github/workflows/deploy-web-pages.yml](file:///home/jay/Projects/rmap/.github/workflows/deploy-web-pages.yml):** Mỗi khi push lên nhánh `main`, GitHub Actions tự cài gói, chạy `EXPO_BASE_URL=/rmap npx expo export --platform web`, tạo `404.html` + `.nojekyll` và phát hành tự động lên **https://jay-gabriel.github.io/rmap/**.
+
+### 8. Trang Reviewer (M2), Trang Quán (M3) & Báo sai (M4)
+- **Expo Router Dynamic Routes (`app/reviewers/[slug].tsx`, `app/places/[id].tsx`):** Cho phép mở trực tiếp link chia sẻ từ bio TikTok hoặc tin nhắn bạn bè mà không cần đăng nhập; tự hiển thị trang báo lỗi 404 thân thiện khi `slug`/`id` không tồn tại.
+- **Đồng bộ 2 chiều qua URL Query (`?reviewer=`, `?collection=`, `?place=`):** Bấm *"Xem bản đồ N quán"* từ M2 hoặc *"Xem trên bản đồ"* từ M3 sẽ quay lại bản đồ M1 kèm bộ lọc đúng reviewer/bộ sưu tập hoặc tự động bay camera tới đúng quán.
+- Tách trang công khai khỏi /manage. Mọi phiên quản lý dùng cookie HttpOnly, quyền theo tài khoản và UUID. API không tin vai trò từ trình duyệt. Chỉ danh sách đã lưu tiếp tục dùng localStorage.
+- Video TikTok cần URL bài gốc theo mẫu https://www.tiktok.com/@handle/video/123. Chỉ đưa video đã xác minh vào kết quả. Báo sai dùng request_id để tránh trùng.
+
+### Vận hành hồ sơ
+
+1. Với cơ sở dữ liệu mới, áp dụng 01_schema.sql rồi 03_profiles.sql. Chỉ dùng 02_seed.sql ở môi trường mẫu. Với cơ sở đã chạy 01, sao lưu và áp dụng riêng 03 một lần bằng psql với ON_ERROR_STOP. Không xóa volume.
+2. Chạy npm install tại từng app. Cấu hình API theo .env.example, dùng cùng site cho web và API, CORS_ORIGIN là origin web, WEB_BASE_URL gồm cả tiền tố đường dẫn nếu có. Đặt EXPO_PUBLIC_API_URL gồm /v1 khi build web. Mặc định bản dev gọi http://localhost:4000/v1 và bản xuất tĩnh gọi /v1. GitHub Pages riêng lẻ không chạy backend.
+3. Đăng ký redirect URI Google trùng GOOGLE_CALLBACK. Đặt SMTP_URL và MAIL_FROM của dịch vụ được phép. Cấp admin đầu tiên bằng INSERT INTO accounts(email,admin) VALUES ('admin@example.invalid',true) với email Google thực của quản trị viên viết thường. Mời đối tác từ /manage, lời mời hết hạn sau 7 ngày. Đăng nhập lại để nhận thêm phạm vi mới.
+4. Tạo bucket riêng tư trước khi tải ảnh. Cấu hình S3_ENDPOINT không kèm bucket và không có dấu / cuối. Dùng tài khoản chỉ có quyền đọc và ghi trên bucket đó. Compose có MinIO cục bộ cổng 9000. Thay khóa mẫu ngoài môi trường dev.
+5. API dùng npm run dev, web dùng npm run dev. Kiểm tra /health và /v1/catalog. Cần đối chiếu nguồn, địa chỉ, ảnh, quyền sử dụng, bài gốc, ngày đăng và liên kết giao hàng trước khi duyệt. Ảnh đã từng công khai có thể còn truy cập bằng URL cũ sau khi thay.
+6. Chạy npm run build trong apps/api, đặt TEST_DATABASE_URL trỏ PostgreSQL cục bộ có tên kết thúc bằng _test. Chạy node tests/profile.mjs. Test tạo và xóa database riêng, cần quyền tạo database. Workflow Profile acceptance mô tả cách chạy kiểm thử ảnh và trình duyệt với tài khoản thử.
+7. Giữ bản mới trong môi trường tách biệt đến khi được phép phát hành. Khi cần quay lại, chuyển lưu lượng về bản trước và giữ nguyên dữ liệu để đối soát.
+
+### Đăng nhập mẫu cục bộ
+
+Trong apps/api, chạy npm run dev:demo với database cục bộ rmap_profile_dev đã nạp ba tệp SQL trong infra/postgres theo thứ tự. Trong apps/web chạy npm run dev rồi mở /manage. Chọn Mây, An, chủ hai chi nhánh Hiên Nắng hoặc admin. Đăng xuất để đổi tài khoản. Các thay đổi ghi vào database thử. Chạy lại API bằng npm run dev để tắt đăng nhập mẫu và vô hiệu hóa phiên mẫu. Không dùng tài nguyên production cho chế độ này.

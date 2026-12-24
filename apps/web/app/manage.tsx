@@ -7,7 +7,7 @@ import {api,API,useRMapStore} from '../src/lib/rmapStore';
 import {Page,Notice} from '../src/components/Profile';
 import {Editor,kinds,Preview,type Fields,type Kind,type Edit} from '../src/components/Editor';
 
-const states:Record<string,string>={pending:'Chờ duyệt',draft:'Bản nháp',approved:'Đã duyệt',rejected:'Từ chối'};
+const states:Record<string,string>={pending:'Chờ duyệt',draft:'Bản nháp',approved:'Đã duyệt',rejected:'Đã từ chối'};
 const defaults:Record<Kind,Fields>={reviewer:{},video:{},collection:{hidden:false,placeIds:[]},
   place:{price_min_vnd:null,price_max_vnd:null,price_unit:null,purpose_tags:[],operating_status:'open',
     amenities_json:{car_parking:'unknown',air_conditioning:'unknown',kids_play_area:'unknown',pet_friendly:'unknown'}}};
@@ -141,7 +141,7 @@ export default function Manage(){
     ['video','Video review',new Set(mine('video').map(v=>v.tiktok_url.split('/video/')[1])).size]);
   if(branch)metrics.push(['place','Chi nhánh',owned.place.length]);
   if(me.admin)metrics.push(['review','Đã duyệt',queue.filter((r:Fields)=>r.status==='approved').length,'approved'],
-    ['history','Từ chối',queue.filter((r:Fields)=>r.status==='rejected').length,'rejected']);
+    ['history','Đã từ chối',queue.filter((r:Fields)=>r.status==='rejected').length,'rejected']);
   metrics.push(['history','Chờ duyệt',pending(activity),'pending']);
   const descriptions:Record<string,string>={
     home:me.email,collection:'Sắp xếp các quán đã review theo chủ đề.',video:'Quản lý liên kết TikTok theo từng chi nhánh.',

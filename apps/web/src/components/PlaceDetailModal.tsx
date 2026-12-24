@@ -1,7 +1,13 @@
+import { useEffect, useState } from 'react';
 import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Bookmark, Clock, Copy, ExternalLink, MapPin, Navigation, Play, X } from 'lucide-react';
+import { Bookmark, Check, Clock, Copy, ExternalLink, MapPin, Navigation, Play, X } from 'lucide-react';
 import { formatDistance, formatPriceRange, getReviewerCount, type Place } from '../data/mockData';
 import { theme } from '../theme';
+
+function openSafeHttpsUrl(url: string) {
+  if (!url.startsWith('https://')) return;
+  void Linking.openURL(url);
+}
 
 interface PlaceDetailModalProps {
   place: Place | null;
@@ -11,17 +17,29 @@ interface PlaceDetailModalProps {
 }
 
 export function PlaceDetailModal({ place, isSaved, onClose, onToggleSave }: PlaceDetailModalProps) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setCopied(false);
+  }, [place?.id]);
+
   if (!place) return null;
 
   function openMaps() {
     if (!place) return;
     const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.mapsQuery)}`;
-    void Linking.openURL(url);
+    openSafeHttpsUrl(url);
   }
 
-  function copyAddress() {
+  async function copyAddress() {
     if (!place || typeof navigator === 'undefined' || !navigator.clipboard) return;
-    void navigator.clipboard.writeText(place.address);
+    try {
+      await navigator.clipboard.writeText(place.address);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      return;
+    }
   }
 
   return (
@@ -87,7 +105,7 @@ export function PlaceDetailModal({ place, isSaved, onClose, onToggleSave }: Plac
                   </Text>
                   <Text style={styles.videoNote}>{card.note}</Text>
                 </View>
-                <Pressable style={styles.tiktokBtn} onPress={() => void Linking.openURL(card.tiktokUrl)}>
+                <Pressable style={styles.tiktokBtn} onPress={() => openSafeHttpsUrl(card.tiktokUrl)}>
                   <Text style={styles.tiktokBtnText}>Xem TikTok</Text>
                   <ExternalLink size={13} color={theme.primary} />
                 </Pressable>
@@ -106,13 +124,13 @@ export function PlaceDetailModal({ place, isSaved, onClose, onToggleSave }: Plac
                 </View>
               )}
               {place.shopeefoodUrl && (
-                <Pressable style={styles.secondaryBtn} onPress={() => void Linking.openURL(place.shopeefoodUrl!)}>
+                <Pressable style={styles.secondaryBtn} onPress={() => openSafeHttpsUrl(place.shopeefoodUrl!)}>
                   <Text style={styles.secondaryBtnText}>ShopeeFood</Text>
                 </Pressable>
               )}
-              <Pressable style={styles.secondaryBtn} onPress={copyAddress}>
-                <Copy size={14} color={theme.textPrimary} />
-                <Text style={styles.secondaryBtnText}>Chép địa chỉ</Text>
+              <Pressable style={styles.secondaryBtn} onPress={() => void copyAddress()}>
+                {copied ? <Check size={14} color="#15803D" /> : <Copy size={14} color={theme.textPrimary} />}
+                <Text style={styles.secondaryBtnText}>{copied ? 'Đã chép địa chỉ' : 'Chép địa chỉ'}</Text>
               </Pressable>
             </View>
           </ScrollView>

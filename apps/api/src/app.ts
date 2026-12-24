@@ -7,6 +7,13 @@ import { checkRedisHealth } from './db/redis.js';
 export function createApp() {
   const app = express();
 
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+  });
   app.use(cors({ origin: env.corsOrigin }));
   app.use(express.json({ limit: '100kb' }));
 
@@ -21,7 +28,10 @@ export function createApp() {
 
     res.status(httpStatus).json({
       status,
-      services: { postgres, redis },
+      services: {
+        postgres: { ok: postgres.ok, ...(env.isProd ? {} : { postgisVersion: postgres.postgisVersion }) },
+        redis: { ok: redis.ok },
+      },
       timestamp: new Date().toISOString(),
     });
   });

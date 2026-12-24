@@ -10,7 +10,6 @@ import {
   getReviewerCount,
   MOCK_PLACES,
   normalizeVietnamese,
-  type FoodCategory,
   type Place,
   type SaveKind,
 } from '../src/data/mockData';
@@ -38,7 +37,6 @@ export default function HomeScreen() {
   const [query, setQuery] = useState('');
   const [area, setArea] = useState<'all' | 'Quận 1' | 'Bình Thạnh'>('all');
   const [priceFilter, setPriceFilter] = useState<PriceFilter>('all');
-  const [foodCategory, setFoodCategory] = useState<FoodCategory>('all');
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [onlyAc, setOnlyAc] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<'area' | 'price' | 'city' | null>(null);
@@ -76,7 +74,6 @@ export default function HomeScreen() {
     if (searchInputRef.current) searchInputRef.current.value = '';
     setArea('all');
     setPriceFilter('all');
-    setFoodCategory('all');
     setOnlyOpen(false);
     setOnlyAc(false);
   }
@@ -88,7 +85,6 @@ export default function HomeScreen() {
     return MOCK_PLACES.filter((p) => {
       if (showingSaved && !saved[p.id]) return false;
       if (area !== 'all' && p.area !== area) return false;
-      if (foodCategory !== 'all' && p.foodCategory !== foodCategory) return false;
       if (onlyOpen && p.isOpenNow !== true) return false;
       if (onlyAc && p.amenities.airConditioning !== 'yes') return false;
       if (priceFilter === 'under60' && (p.priceMinVnd === null || p.priceMinVnd > 60000)) return false;
@@ -99,7 +95,7 @@ export default function HomeScreen() {
       );
       return hay.includes(normQ);
     });
-  }, [query, area, foodCategory, onlyOpen, onlyAc, priceFilter, showingSaved, saved]);
+  }, [query, area, onlyOpen, onlyAc, priceFilter, showingSaved, saved]);
 
   const activePlace = filteredPlaces.find((p) => p.id === selectedId) ?? null;
   const savedCount = Object.keys(saved).length;

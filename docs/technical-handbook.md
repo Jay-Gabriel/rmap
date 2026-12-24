@@ -95,11 +95,12 @@ rmap/
 
 ---
 
-## 5. Bảo mật & Quyền riêng tư
+## 5. Bảo mật, Độ tin cậy & Chuẩn ISO/IEC 25010:2023
 
-- **Chống XSS tuyệt đối:** Toàn bộ DOM của marker và popup được tạo bằng `document.createElement` + `textContent` (không dùng `innerHTML` hay `eval` với dữ liệu).
-- **Validate dữ liệu đầu vào:** Kiểm tra tọa độ hữu hạn (`isValidCoord`) và lọc URL ảnh (`sanitizeImageUrl` chỉ nhận `https://`, `./`, `/`).
-- **Quyền riêng tư & Bản quyền:** Không xin quyền GPS khi mới mở trang (chỉ hỏi khi người dùng chủ động bấm nút Định vị); không chứa secret/token ở frontend; giữ nguyên attribution của OpenFreeMap, OpenMapTiles và OpenStreetMap.
+- **Chống XSS & tiêm URL độc hại:** Toàn bộ DOM của marker và popup được tạo bằng `document.createElement` + `textContent` (không dùng `innerHTML` hay `eval`). Mọi link mở ngoài (`Linking.openURL` tới Google Maps, TikTok, ShopeeFood) đều qua hàm kiểm tra bắt buộc `https://`.
+- **Validate dữ liệu đầu vào & `localStorage`:** Kiểm tra tọa độ hữu hạn (`isValidCoord`), lọc URL ảnh (`sanitizeImageUrl`), và xác thực dữ liệu `localStorage` (`sanitizeSavedMap`) để tránh lỗi khi dữ liệu cục bộ bị hỏng.
+- **Bảo mật Backend (`apps/api`):** Tắt header `X-Powered-By`, gắn security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`), không trả `err.message` nội bộ ra endpoint `/health`, bắt buộc có `DATABASE_URL` khi chạy `NODE_ENV=production`, và có force-exit timeout 10 giây khi `shutdown()`.
+- **Quyền riêng tư & Bản quyền (Luật BVDLCN 91/2025):** Không xin quyền GPS khi mới mở trang; không ghi tọa độ GPS ra log; không chứa secret/token ở frontend; giữ nguyên attribution của OpenFreeMap, OpenMapTiles và OpenStreetMap.
 
 ---
 

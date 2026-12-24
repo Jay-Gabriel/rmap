@@ -9,6 +9,7 @@ assert.equal(new URL(WEB).hostname,'localhost');
   const errors=[];
   p.on('pageerror',e=>errors.push(e.message));
   p.setDefaultTimeout(9500);
+  p.setDefaultNavigationTimeout(60000); // Metro builds the first bundle on demand.
   const text=t=>p.getByText(t,{exact:true}).first();
   const click=t=>p.getByRole('button',{name:t,exact:true}).first().click();
   const shot=async name=>{

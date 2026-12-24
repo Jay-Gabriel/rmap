@@ -1,16 +1,17 @@
 import {router,useLocalSearchParams} from 'expo-router';
 import {useState} from 'react';
-import {Bookmark,Navigation} from 'lucide-react';
+import {Bookmark,Navigation,Copy,MapPin,Clock,Tag,Car,Wind,PawPrint,Baby,Map as MapIcon} from 'lucide-react';
 import {api,useRMapStore} from '../../src/lib/rmapStore';
 import {loadSavedPlaces,persistSavedPlaces} from '../../src/lib/savedPlaces';
-import {Clip,Notice,Page,Poster} from '../../src/components/Profile';
+import {Clip,Notice,Page,PlaceArt} from '../../src/components/Profile';
 
+const icons={airConditioning:Wind,carParking:Car,kidsPlayArea:Baby,petFriendly:PawPrint};
 const amenities={airConditioning:'Điều hòa',carParking:'Bãi ô tô',kidsPlayArea:'Khu trẻ em',petFriendly:'Thú cưng'};
 const reasons={wrong_branch:'Sai chi nhánh',closed:'Đóng cửa',price_or_name_changed:'Thay đổi giá hoặc tên',broken_video:'Video lỗi',other:'Khác'};
 const unit:Record<string,string>={dish:'món',drink:'đồ uống',person:'người'};
 export default function Branch(){
   const {id,reviewer,collection}=useLocalSearchParams<{id:string;reviewer?:string;collection?:string}>();
-  const {places,getPlaceById,error,loading}=useRMapStore();
+  const {places,getReviewerBySlug,getPlaceById,error,loading}=useRMapStore();
   const p=getPlaceById(id);
   const [saved,setSaved]=useState(()=>loadSavedPlaces().data);
   const [msg,setMsg]=useState('');
@@ -19,6 +20,7 @@ export default function Branch(){
   const [requestId,setId]=useState('');
   if(!p)return <Page title="Chi nhánh"><Notice text={error||(loading?'Đang tải…':'Chi nhánh không còn khả dụng')}/></Page>;
   const clips=[...p.videoCards].sort((a,b)=>Number(b.reviewerSlug===reviewer)-Number(a.reviewerSlug===reviewer));
+  const authors=[...new Set(clips.map(v=>v.reviewerSlug))];
   const others=places.filter(o=>o.brandName===p.brandName && o.id!==p.id);
   const map=new URLSearchParams({place:p.id});
   if(reviewer) map.set('reviewer',reviewer);
@@ -33,28 +35,47 @@ export default function Branch(){
   }
   const prices=[p.priceMinVnd,p.priceMaxVnd].filter(n=>n!=null).map(n=>n!.toLocaleString('vi-VN')+'đ');
   return <Page title="Chi nhánh" action={<button onClick={save} aria-label="Lưu"><Bookmark size={18} fill={saved[p.id]?'currentColor':'none'}/>{saved[p.id]==='liked'?'Thích':saved[p.id]?'Đã lưu':'Lưu'}</button>}>
-    <div className="box">{p.coverImageUrl&&<Poster src={p.coverImageUrl}/>}
-      <div className="pad stack">
-        <div><small>{{cafe:'Cà phê',restaurant:'Nhà hàng',fast_food:'Đồ ăn nhanh'}[p.category]} · {p.area}</small>
-        <h1>{p.brandName} <span className="accent">· {p.branchLabel}</span></h1>
-        <div className="row">{p.address}<button onClick={async()=>{try{await navigator.clipboard.writeText(p.address);setMsg('Đã sao chép địa chỉ')}catch{setMsg('Không sao chép được')}}}>Sao chép địa chỉ</button></div></div>
-        <div className="row">{p.openingHoursText&&<span className="chip">{p.openingHoursText}</span>}
-          {p.isOpenNow===true&&<span className="chip">Đang mở</span>} <span>{prices.length?prices.join(' – ')+(p.priceUnit?' / '+unit[p.priceUnit]:''):'Chưa rõ giá'}</span>
+    <div className="bento">
+      <div className="lead">
+        <div className="hero">
+          <PlaceArt place={p}/>
+          <div><strong>{{cafe:'Cà phê',restaurant:'Nhà hàng',fast_food:'Đồ ăn nhanh'}[p.category]} · {p.area}</strong>
+            <h1>{p.brandName} · {p.branchLabel}</h1></div>
         </div>
-        <small>Kiểm tra lần cuối {p.verifiedAt} · Giá trong clip có thể đã thay đổi.</small>
-        <div className="row">{p.directionsEnabled?<a className="primary" target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.mapsQuery)}><Navigation size={18}/>Chỉ đường</a>:<small>Tạm ngừng chỉ đường</small>}
-          {p.shopeefoodUrl&&<a className="outline" href={p.shopeefoodUrl} target="_blank" rel="noreferrer">ShopeeFood ↗</a>}
-          <button className="outline" onClick={()=>router.push('/?'+map)}>Xem bản đồ</button>
+        <div className="rail">
+          <div className="row">
+            <div className="row faces">{authors.slice(0,4).map(slug=>{
+              const r=getReviewerBySlug(slug);
+              return r&&<button className="avatar" aria-label={r.name} key={slug} onClick={()=>router.push('/reviewers/'+slug)}>
+                {r.avatarUrl?<img className="photo" src={r.avatarUrl} alt=""/>:r.name[0]}</button>;
+            })}</div>
+            <button onClick={()=>document.getElementById('reviews')?.scrollIntoView()}>{clips.length} video từ {authors.length} reviewer</button>
+          </div>
+          <p style={{margin:'8px 0 14px'}}>{p.summaryText}</p>
+      <div className="row">{p.purposeTags.map(t=><span className="chip" key={t}>{({'hoc-lam-viec':'Học/Làm việc','hen-ho':'Hẹn hò','tu-tap':'Tụ tập','chup-anh':'Chụp ảnh','gia-dinh':'Gia đình','nhau-dem':'Nhậu đêm'} as Record<string,string>)[t]??t}</span>)}</div>
         </div>
       </div>
+      <aside className="panel details">
+        <h2>Thông tin chi nhánh</h2>
+        <div><MapPin/><span>{p.address}</span><button title="Sao chép địa chỉ" aria-label="Sao chép địa chỉ" onClick={async()=>{try{await navigator.clipboard.writeText(p.address);setMsg('Đã sao chép địa chỉ')}catch{setMsg('Không sao chép được')}}}><Copy size={18}/></button></div>
+        {p.openingHoursText&&<div><Clock/>{p.openingHoursText}{p.isOpenNow===true&&<strong>Đang mở</strong>}</div>}
+        <div><Tag/>{prices.length?prices.join(' – ')+(p.priceUnit?' / '+unit[p.priceUnit]:''):'Chưa rõ giá'}</div>
+        <small>Kiểm tra lần cuối {p.verifiedAt} · Giá trong clip có thể đã thay đổi.</small>
+        <h3>Tiện ích</h3>
+        <div className="features">{(Object.keys(icons) as (keyof typeof icons)[]).map(k=>{
+          const Icon=icons[k];
+          return <span key={k}><Icon/>{amenities[k]}<b data-value={p.amenities[k]}>{{yes:'Có',no:'Không',unknown:'Chưa rõ'}[p.amenities[k]]}</b></span>;
+        })}</div>
+        <div className="row">{p.directionsEnabled?<a className="primary" target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.mapsQuery)}><Navigation size={18}/>Chỉ đường</a>:<small>Tạm ngừng chỉ đường</small>}
+          {p.shopeefoodUrl&&<a className="outline" href={p.shopeefoodUrl} target="_blank" rel="noreferrer">ShopeeFood ↗</a>}
+          <button className="outline" onClick={()=>router.push('/?'+map)}><MapIcon size={18}/>Xem bản đồ</button>
+        </div>
+      </aside>
     </div>
-    <section className="box pad stack"><h2>Giới thiệu & tiện ích</h2><p>{p.summaryText}</p>
-      <div className="row">{p.purposeTags.map(t=><span className="chip" key={t}>{({'hoc-lam-viec':'Học/Làm việc','hen-ho':'Hẹn hò','tu-tap':'Tụ tập','chup-anh':'Chụp ảnh','gia-dinh':'Gia đình','nhau-dem':'Nhậu đêm'} as Record<string,string>)[t]??t}</span>)}</div>
-      <div className="row">{Object.entries(p.amenities).map(([k,v])=><span key={k} className="chip">{amenities[k as keyof typeof amenities]} · {{yes:'Có',no:'Không',unknown:'Chưa rõ'}[v]}</span>)}</div>
-    </section>
-    <section><div className="row"><h2>{clips.length} video từ {new Set(clips.map(c=>c.reviewerSlug)).size} reviewer</h2></div>
-      <div className="box">{clips.map(v=><Clip key={v.id} place={p} v={v} author/>)}</div></section>
-    {!!others.length&&<section><h2>Chi nhánh cùng thương hiệu</h2>{others.map(o=><button key={o.id} onClick={()=>router.push('/places/'+o.id+(reviewer?'?reviewer='+encodeURIComponent(reviewer):''))}>{o.name} →</button>)}</section>}
+    <section id="reviews" style={{scrollMarginTop:72}}><div className="row"><h2>Video review TikTok</h2></div>
+      <div className="tiles">{clips.map(v=><Clip key={v.id} place={p} v={v} author/>)}</div></section>
+    {!!others.length&&<section><h2>Chi nhánh cùng thương hiệu</h2><div className="grid">{others.map(o=><button className="card" key={o.id} onClick={()=>router.push('/places/'+o.id+(reviewer?'?reviewer='+encodeURIComponent(reviewer):''))}>
+      <PlaceArt place={o}/><h3>{o.name} →</h3><small>{o.address}</small></button>)}</div></section>}
     <section><button onClick={()=>{setOpen(!open);setId(crypto.randomUUID())}}>Báo thông tin sai</button>
       {open&&<form className="box pad" onSubmit={async e=>{
         e.preventDefault();if(busy)return;

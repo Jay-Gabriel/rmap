@@ -1,7 +1,8 @@
 import React,{useState} from 'react';
 import {router} from 'expo-router';
 import {Image} from 'react-native';
-import {ArrowLeft,Share2,Play,ChevronRight} from 'lucide-react';
+import {ArrowLeft,Share2,Play,ChevronRight,UserRound} from 'lucide-react';
+import {galleryCss} from './galleryCss';
 import type {Place,VideoCard} from '../data/mockData';
 
 const background=require('../../assets/chibi/watercolor-map-bg.jpg');
@@ -34,18 +35,11 @@ export const profileCss=`
 .rm section>.row:first-child{margin-bottom:12px}
 .rm small,.rm .sub{font-size:14px;color:#715d50}
 .rm .accent{color:var(--coral);font-weight:bold}
-.rm .poster{position:relative;overflow:hidden;pointer-events:none;background:linear-gradient(115deg,#ffd7b7,#fff0ce);height:160px;display:flex;align-items:center;align-items:flex-end;justify-content:flex-end;padding:0 8%}
-.rm .poster img,.rm .photo{width:100%;height:100%;object-fit:cover}
-.rm .poster>img{position:absolute;inset:0}
-.rm .avatar{width:105px;height:105px;margin-top:-60px;position:relative;border-radius:50%;border:5px solid white;background:#ffeadc;display:grid;place-items:center;font-size:36px;color:#983d25;font-weight:700;overflow:hidden}
 .rm .tabs{flex-wrap:nowrap;overflow:auto;padding:8px 0;border-bottom:1px solid var(--line);margin:12px 0;white-space:nowrap}
 .rm .tabs button{color:#67493c;padding:0 16px}
 .rm .tabs .active{color:#a8351c}
 .rm .chip{display:inline-flex;align-items:center;gap:6px;font-weight:600;background:#ffeddf;padding:7px 12px;border-radius:20px;color:#943a22;font-size:14px}
 .rm .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#35271f;color:white;border-radius:18px;padding:12px 20px;z-index:5}
-.rm .clip{display:grid;grid-template-columns:48px 1fr auto;align-items:center;gap:16px;padding:18px 24px;border-bottom:1px solid var(--line)}
-.rm .clip:last-child{border:0}
-.rm .play{background:#ffeadb;border-radius:50%;width:46px;height:46px;display:grid;place-items:center;color:var(--coral)}
 .rm input,.rm select,.rm textarea{font:inherit;border:1px solid #dac8b7;background:white;color:inherit;min-height:44px;border-radius:12px;padding:10px;width:100%;min-width:0}
 .rm label{display:block;min-height:44px;margin:12px 0;font-weight:600}
 .rm input[type=checkbox]{min-height:auto;width:20px;height:20px;vertical-align:middle;accent-color:#ba4225}
@@ -59,12 +53,8 @@ export const profileCss=`
 .rm main{padding-top:14px}
 .rm .pad,.rm .card{padding:16px}
 .rm .box,.rm .card{border-radius:18px}
-.rm .poster{height:128px}
 .rm h2{font-size:18px}
 .rm .grid{grid-template-columns:minmax(0,1fr)}
-.rm .clip{grid-template-columns:36px 1fr;padding:16px;gap:8px}
-.rm .clip>a{grid-column:2;justify-self:start;padding:0}
-.rm .play{width:34px;height:34px}
 .rm header>div,.rm .row{gap:6px}
 .rm .wide,.rm nav{display:none}
 .rm .compact{display:block}
@@ -79,23 +69,38 @@ export function Page({title,children,action,back}:{title:string;children:React.R
     catch{set('Không sao chép được. Hãy dùng thanh địa chỉ.')}
     setTimeout(()=>set(''),3000);
   }
-  return <div className="rm"><style>{profileCss}</style><header><div>
-    <button aria-label="Quay lại" onClick={back??(()=>router.canGoBack()?router.back():router.replace('/'))}><ArrowLeft size={19}/> <span className="wide">{title==='Reviewer'?'Bản đồ':'Quay lại'}</span></button>
-    <div className="row"><strong className="accent">RMap</strong> · {title}</div>
-    <div className="row">{action}{title!=="Quản lý"&&<button aria-label="Chia sẻ" onClick={share}><Share2 size={18}/><span className="wide">Chia sẻ</span></button>}</div>
+  const gallery=title==='Reviewer'||title==='Chi nhánh';
+  return <div className={gallery?'rm gallery':'rm'}><style>{profileCss}{gallery&&galleryCss}</style><header><div>
+    <button aria-label="Quay lại" onClick={back??(()=>router.canGoBack()?router.back():router.replace('/'))}><ArrowLeft size={19}/> {!gallery&&<span className="wide">Quay lại</span>}</button>
+    {gallery?<><button aria-label="Bản đồ RMap" onClick={()=>router.push('/')}><Image source={require('../../assets/chibi/rmap-logo.png')} resizeMode="contain" style={{width:100,height:46}}/></button>
+      <div className="row wide links">{['Khám phá','Bộ sưu tập','Đã lưu'].map((label,i)=><button key={label} onClick={()=>router.push(['/', '/?tab=collections','/?tab=saved'][i])}>{label}</button>)}</div>
+      </>:<div className="row"><strong className="accent">RMap</strong> · {title}</div>}
+    <div className="row">{action}{title!=="Quản lý"&&<button aria-label="Chia sẻ" onClick={share}><Share2 size={18}/><span className="wide">Chia sẻ</span></button>}{gallery&&<button aria-label="Quản lý" onClick={()=>router.push('/manage')}><UserRound size={20}/></button>}</div>
   </div></header><main>{children}</main>{message && <div role="status" className="toast">{message}</div>}</div>;
 }
-export function Poster({src}:{src?:string}){
-  return <div className="poster">{src?<img alt="" src={src}/>:<><Image source={background} resizeMode="cover" style={{position:'absolute',left:0,top:0,width:"100%",height:"100%",opacity:0.55}}/>
-      <Image source={cat} resizeMode="contain" style={{width:120,height:106}}/></>}</div>;
+export function Art({src,tile}:{src?:string;tile?:number}){
+  const [failed,setFailed]=useState('');
+  return <span className="frame" aria-hidden="true">{src&&failed!==src?<img className="photo" src={src} alt="" onError={()=>setFailed(src)}/>:
+    tile!=null?<><span className="sprite"><Image source={require('../../assets/gallery.webp')} resizeMode="stretch"
+      style={{position:'absolute',width:'200%',height:'400%',left:tile%2?'-100%':0,top:('-'+Math.floor(tile/2)*100+'%') as `${number}%`}}/></span><span className="credit">Ảnh minh họa</span></>:
+    <><Image source={background} resizeMode="cover" style={{position:'absolute',inset:0,opacity:.65}}/>
+      <Image source={cat} resizeMode="contain" style={{width:'36%',height:'90%'}}/></>}</span>;
+}
+export function PlaceArt({place}:{place:Place}){
+  const demo=/^bbbbbbb([1-5])-bbbb-bbbb-bbbb-bbbbbbbbbbb\1$/.exec(place.id);
+  return <Art src={place.coverImageUrl} tile={demo?[1,2,3,5,6][Number(demo[1])-1]:undefined}/>;
 }
 export function Notice({text}:{text:string}){
   return <div className="box pad" role="status">{text} <button onClick={()=>location.reload()}>Thử lại</button></div>;
 }
 export function Clip({place,v,author=false}:{place:Place;v:VideoCard;author?:boolean}){
-  return <div className="clip"><span className="play"><Play size={18}/></span><div>
-    <button style={{padding:0,minHeight:44,textAlign:'left'}} onClick={()=>router.push(author?'/reviewers/'+v.reviewerSlug:'/places/'+place.id+'?reviewer='+v.reviewerSlug)}>
+  const demo=/^740000000000000000([1-7])$/.exec(v.video_key);
+  return <article className="clip">
+    <a aria-label={'Xem TikTok · '+v.note} href={v.tiktokUrl} target="_blank" rel="noreferrer">
+      <Art tile={demo?Number(demo[1])-1:undefined}/><span className="play"><Play size={19} fill="white"/></span>
+    </a>
+    <button onClick={()=>router.push(author?'/reviewers/'+v.reviewerSlug:'/places/'+place.id+'?reviewer='+v.reviewerSlug)}>
       {author?v.reviewerName:place.name}<ChevronRight size={16}/></button>
     <p>{v.note}</p><small>Đăng {v.postedAt.split('-').reverse().join('/')}</small>
-  </div><a className="outline" href={v.tiktokUrl} target="_blank" rel="noreferrer">Xem TikTok ↗</a></div>;
+  </article>;
 }

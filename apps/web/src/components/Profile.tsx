@@ -34,7 +34,7 @@ const css=`
 .rm section>.row:first-child{margin-bottom:12px}
 .rm small,.rm .sub{font-size:14px;color:#715d50}
 .rm .accent{color:var(--coral);font-weight:bold}
-.rm .poster{position:relative;background:linear-gradient(115deg,#ffd7b7,#fff0ce);height:160px;display:flex;align-items:center;align-items:flex-end;justify-content:flex-end;padding:0 8%}
+.rm .poster{position:relative;overflow:hidden;pointer-events:none;background:linear-gradient(115deg,#ffd7b7,#fff0ce);height:160px;display:flex;align-items:center;align-items:flex-end;justify-content:flex-end;padding:0 8%}
 .rm .poster img,.rm .photo{width:100%;height:100%;object-fit:cover}
 .rm .poster>img{position:absolute;inset:0}
 .rm .avatar{width:105px;height:105px;margin-top:-60px;position:relative;border-radius:50%;border:5px solid white;background:#ffeadc;display:grid;place-items:center;font-size:36px;color:#983d25;font-weight:700;overflow:hidden}
@@ -87,7 +87,7 @@ export function Page({title,children,action,back}:{title:string;children:React.R
   </div></header><main>{children}</main>{message && <div role="status" className="toast">{message}</div>}</div>;
 }
 export function Poster({src}:{src?:string}){
-  return <div className="poster">{src?<img alt="" src={src}/>:<><Image source={background} resizeMode="cover" style={{position:'absolute',inset:0,opacity:0.55}}/>
+  return <div className="poster">{src?<img alt="" src={src}/>:<><Image source={background} resizeMode="cover" style={{position:'absolute',left:0,top:0,width:"100%",height:"100%",opacity:0.55}}/>
       <Image source={cat} resizeMode="contain" style={{width:120,height:106}}/></>}</div>;
 }
 export function Notice({text}:{text:string}){

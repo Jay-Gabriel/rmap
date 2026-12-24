@@ -19,7 +19,11 @@ export function createApp() {
     res.setHeader('Referrer-Policy', 'no-referrer');
     next();
   });
-  app.use(cors({ origin: env.corsOrigin, credentials:true }));
+  const origins = [env.corsOrigin];
+  if (process.env.NODE_ENV === 'development' && env.corsOrigin === 'http://localhost:8081') {
+    origins.push('http://localhost:8082');
+  }
+  app.use(cors({ origin: origins, credentials:true }));
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/health', async (_req, res) => {
@@ -43,7 +47,7 @@ export function createApp() {
 
   app.use('/v1',publicApi);
   app.use('/v1',(req,res,next)=>{
-    if(req.method!=='GET' && req.headers.origin!==env.corsOrigin) return void res.sendStatus(403);
+    if(req.method!=='GET' && !origins.includes(req.headers.origin ?? '')) return void res.sendStatus(403);
     next();
   },auth,revisions,media);
   const errors: express.ErrorRequestHandler=(err,_req,res,_next)=>{

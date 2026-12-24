@@ -33,7 +33,7 @@ assert.equal(new URL(WEB).hostname,'localhost');
         await shot('reviewer-'+width);
         assert.equal(await p.getByText('Cà phê thư thả & làm việc',{exact:true}).count(),1);
         assert.ok(await p.locator('.rm').evaluate(el=>el.scrollWidth<=el.clientWidth));
-        await text('Học và làm việc').click();
+        await p.getByRole('button',{name:/^Học và làm việc/}).click();
         assert.equal(await p.locator('.card').count(),2);
         await click('Học và làm việc ×');
         assert.equal(await p.locator('.card').count(),4);

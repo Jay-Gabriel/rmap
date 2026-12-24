@@ -42,6 +42,15 @@ try{
   assert.deepEqual([may.placeCount,may.videoCount,...may.collections.map(c=>c.placeIds.length)],[4,5,3,1]);
   console.log('Mây 4 places, 5 videos, 2 collections (3,1)');
   for(const c of may.collections)assert.equal((await call('/places?reviewer='+may.slug+'&collection='+c.slug)).length,c.placeIds.length);
+  for(const [r,counts] of [[may,[2,2,1,2]],[other,[1,0,1]]]){
+    assert.equal(r.legacyLinks.length,counts.length);
+    for(const [i,link] of r.legacyLinks.entries()){
+      const rows=await call('/places?reviewer='+r.slug+'&collection='+link.slug);
+      assert.equal(rows.length,counts[i]);
+      if(link.slug==='com-trua-sai-gon')assert.ok(rows[0].id.startsWith('bbbbbbb3'));
+    }
+  }
+  assert.equal((await call('/places?reviewer=an-ghe-qua&collection=cafe-tron-nang')).length,0);
   assert.equal((await call('/places/bbbbbbb1')).id,one.id);
   await assert.rejects(signIn('unknown@example.invalid','uninvited',randomUUID()),{status:403});
   await pgPool.query("insert into grants values($1,'reviewer',$2),($3,'place',$4)",[users.may.id,may.id,users.owner.id,one.id]);

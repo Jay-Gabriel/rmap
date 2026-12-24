@@ -1,3 +1,4 @@
+import {legacyLinks} from './legacy.js';
 import {Router} from 'express';
 import {z} from 'zod';
 import {pgPool} from './db/postgres.js';
@@ -51,10 +52,11 @@ export function catalog(){
       where c.status='published' and not c.removed group by c.id order by c.id`)).rows;
     const reviewers=authors.map(r=>{
       const reviewed=places.filter(p=>p.videoCards.some(v=>v.reviewer_id===r.id));
-      return {...r,featuredPlaceId:reviewed.find(p=>p.id===r.featured)?.id,
+      const published=collections.filter(c=>c.reviewer_id===r.id);
+      return {...r,legacyLinks:legacyLinks(r.id,reviewed.map(p=>p.id),published),featuredPlaceId:reviewed.find(p=>p.id===r.featured)?.id,
         placeCount:reviewed.length,videoCount:new Set(cards.filter(v=>v.reviewer_id===r.id &&
           reviewed.some(p=>p.id===v.place_id)).map(v=>v.video_key)).size,
-        collections:collections.filter(c=>c.reviewer_id===r.id).map(c=>({...c,iconKey:'coffee'}))};
+        collections:published.map(c=>({...c,iconKey:'coffee'}))};
     });
     return {places,reviewers};
   });
@@ -71,7 +73,7 @@ publicApi.get('/places',async (req,res)=>{
   const {reviewer,collection,q}=req.query;
   const {places,reviewers}=await catalog();
   const r=reviewers.find(r=>r.slug===reviewer);
-  const c=r?.collections.find((c:{id:string;slug:string})=>[c.id,c.slug].includes(String(collection)));
+  const c=r?.collections.find((c:{id:string;slug:string})=>[c.id,c.slug].includes(String(collection)))??r?.legacyLinks.find((c:{slug:string})=>c.slug===collection);
   res.json(places.filter(p=>(!reviewer || p.videoCards.some(v=>v.reviewerSlug===reviewer)) &&
     (!collection || c?.placeIds.includes(p.id)) &&
     (!q || (p.name+' '+p.address).toLowerCase().includes(String(q).toLowerCase()))));

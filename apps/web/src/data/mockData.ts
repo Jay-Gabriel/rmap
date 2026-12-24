@@ -25,6 +25,7 @@ export interface ReviewerProfile {
   avatarUrl: string;
   featuredPlaceId: string;
   collections: ReviewerCollection[];
+  legacyLinks: Pick<ReviewerCollection,'slug'|'title'|'placeIds'>[];
 }
 
 export interface VideoCard {

@@ -157,7 +157,8 @@ export default function HomeScreen() {
   );
   const activeCollection = useMemo(() => {
     if (!activeReviewer || !activeCollectionId) return undefined;
-    return activeReviewer.collections.find((c) => c.id === activeCollectionId || c.slug === activeCollectionId);
+    return activeReviewer.collections.find((c) => c.id === activeCollectionId || c.slug === activeCollectionId)
+      ?? activeReviewer.legacyLinks?.find(c=>c.slug===activeCollectionId);
   }, [activeReviewer, activeCollectionId]);
 
   const areaOptions = useMemo(() => {
@@ -417,7 +418,7 @@ export default function HomeScreen() {
       {activeReviewer && (
         <View style={styles.activeFilterChip}>
           <Text style={styles.activeFilterChipText} numberOfLines={1}>
-            {activeCollection ? `${activeReviewer.name} · ${activeCollection.title}` : activeReviewer.name}
+            {activeCollectionId && !activeCollection?.placeIds.length?'Bộ không còn quán khả dụng':activeCollection ? `${activeReviewer.name} · ${activeCollection.title}` : activeReviewer.name}
           </Text>
           <Pressable
             onPress={() => visit(`/reviewers/${activeReviewer.slug}`)}
@@ -460,7 +461,7 @@ export default function HomeScreen() {
           {filteredPlaces.length === 0 ? (
             <View style={styles.emptyBox}>
               <Image source={catJumpImg} style={styles.emptyCat} resizeMode="contain" />
-              <Text style={styles.emptyTitle}>Chưa có quán phù hợp trong khu vực này</Text>
+              <Text style={styles.emptyTitle}>{activeCollectionId && !activeCollection?.placeIds.length?'Bộ này không còn quán khả dụng. Vui lòng chọn bộ khác.':'Chưa có quán phù hợp trong khu vực này'}</Text>
               <Pressable style={styles.resetBtn} onPress={resetFilters}>
                 <Text style={styles.resetBtnText}>Xóa bộ lọc</Text>
               </Pressable>
@@ -663,7 +664,7 @@ export default function HomeScreen() {
             {isMobile && activeReviewer && (
               <View style={styles.mobileReviewerChip}>
                 <Text style={styles.activeFilterChipText} numberOfLines={1}>
-                  {activeCollection ? `${activeReviewer.name} · ${activeCollection.title}` : activeReviewer.name}
+                  {activeCollectionId && !activeCollection?.placeIds.length?'Bộ không còn quán khả dụng':activeCollection ? `${activeReviewer.name} · ${activeCollection.title}` : activeReviewer.name}
                 </Text>
                 <Pressable onPress={clearReviewerFilter} style={styles.chipCloseBtn} accessibilityLabel="Bỏ lọc">
                   <X size={14} color={theme.primary} strokeWidth={2.4} />

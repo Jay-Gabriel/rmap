@@ -104,6 +104,7 @@ function buildPopupDom(
   isSaved: boolean,
   onSave: () => void,
   onDetail: () => void,
+  onClose: () => void,
 ): HTMLDivElement {
   const card = document.createElement('div');
   card.className = 'rmap-popup-card';
@@ -125,6 +126,9 @@ function buildPopupDom(
   title.textContent = place.name;
   top.appendChild(title);
 
+  const actions = document.createElement('div');
+  actions.style.cssText = 'display:flex;align-items:center;gap:4px;flex-shrink:0;';
+
   const saveBtn = document.createElement('button');
   saveBtn.type = 'button';
   saveBtn.setAttribute('aria-label', 'Lưu quán');
@@ -134,7 +138,20 @@ function buildPopupDom(
     e.stopPropagation();
     onSave();
   });
-  top.appendChild(saveBtn);
+  actions.appendChild(saveBtn);
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.setAttribute('aria-label', 'Đóng');
+  closeBtn.style.cssText = 'border:none;background:transparent;cursor:pointer;padding:2px 4px;color:#846858;font-size:14px;font-weight:600;line-height:1;';
+  closeBtn.textContent = '✕';
+  closeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onClose();
+  });
+  actions.appendChild(closeBtn);
+
+  top.appendChild(actions);
   right.appendChild(top);
 
   const meta = document.createElement('div');
@@ -267,6 +284,7 @@ export function PlaceMap({
             cat: initialPlace ? [initialPlace.lng, initialPlace.lat] : [106.6996, 10.776],
             placeCoords: validPlaces.map((p) => [p.lng, p.lat]),
             onPlace: ({ name, description, coordinates }) => {
+              callbacksRef.current.onSelectPlace(null);
               popupRef.current?.remove();
               popupRef.current = null;
               landmarkPopupRef.current?.remove();
@@ -400,11 +418,12 @@ export function PlaceMap({
 
     popupRef.current?.remove();
     popupRef.current = null;
-    landmarkPopupRef.current?.remove();
-    landmarkPopupRef.current = null;
 
     const activePlace = validPlaces.find((p) => p.id === selectedId);
     if (!activePlace) return;
+
+    landmarkPopupRef.current?.remove();
+    landmarkPopupRef.current = null;
 
     overlayRef.current?.setCat([activePlace.lng, activePlace.lat]);
 
@@ -423,6 +442,7 @@ export function PlaceMap({
       Boolean(saved[activePlace.id]),
       () => callbacksRef.current.onToggleSave(activePlace.id),
       () => callbacksRef.current.onOpenDetail(activePlace),
+      () => callbacksRef.current.onSelectPlace(null),
     );
 
     const screenPt = map.project([activePlace.lng, activePlace.lat]);

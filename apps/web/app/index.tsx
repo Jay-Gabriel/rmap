@@ -369,7 +369,12 @@ export default function HomeScreen() {
               <View style={styles.mobilePopupCard}>
                 <Image source={{ uri: activePlace.coverImageUrl }} style={styles.mobilePopupImg} />
                 <View style={styles.mobilePopupInfo}>
-                  <Text style={styles.mobilePopupTitle} numberOfLines={1}>{activePlace.name}</Text>
+                  <View style={styles.mobilePopupTop}>
+                    <Text style={styles.mobilePopupTitle} numberOfLines={1}>{activePlace.name}</Text>
+                    <Pressable onPress={() => setSelectedId(null)} style={styles.clearBtn} accessibilityLabel="Đóng">
+                      <X size={16} color={theme.textSecondary} />
+                    </Pressable>
+                  </View>
                   <Text style={styles.mobilePopupMeta}>
                     {getReviewerCount(activePlace)} người review · {activePlace.videoCards.length} video
                   </Text>
@@ -502,7 +507,8 @@ const styles = StyleSheet.create({
   mobilePopupCard: { position: 'absolute', left: 12, right: 12, bottom: 16, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderRadius: 20, padding: 12, borderWidth: 1, borderColor: theme.border, zIndex: 30, shadowColor: '#5B3014', shadowOpacity: 0.16, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } },
   mobilePopupImg: { width: 88, height: 76, borderRadius: 14 },
   mobilePopupInfo: { flex: 1, gap: 4 },
-  mobilePopupTitle: { fontSize: 16, fontWeight: '700', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
+  mobilePopupTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  mobilePopupTitle: { flex: 1, fontSize: 16, fontWeight: '700', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
   mobilePopupMeta: { fontSize: 13, color: theme.textSecondary },
   mobileDetailBtn: { alignSelf: 'flex-start', backgroundColor: theme.primary, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, marginTop: 2 },
   mobileDetailBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },

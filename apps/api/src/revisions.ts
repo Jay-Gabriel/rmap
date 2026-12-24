@@ -95,12 +95,18 @@ revisions.post('/manage/revisions',guard,async(req,res)=>{
     const actor=res.locals.actor.id;
     const c={...input,actor,target:input.target??randomUUID()};
     const original=await authorize(db,c);
+    if(c.operation==='save' && c.status==='pending' && !input.target){
+      await db.query('select pg_advisory_xact_lock(hashtext($1))',[actor]);
+      const pending=await db.query("select 1 from revisions where kind=$1 and scope=$2 and status='pending' and original is null and actor=$3 and body @> $4::jsonb",
+        [c.kind,c.scope,actor,await validate(db,c)]);
+      check(!pending.rowCount,'Yêu cầu này đang chờ duyệt',409);
+    }
     if(input.target && !original) check(false,'Không tìm thấy đối tượng',404);
     if(input.parent){
       const parent=(await db.query("select * from revisions where id=$1 and actor=$2 and status in ('draft','rejected') for update",[input.parent,actor])).rows[0];
-      check(parent && parent.kind===c.kind && parent.scope===c.scope,'Không thể gửi lại',409);
+      check(parent && parent.kind===c.kind && parent.scope===c.scope && (parent.original?.id??null)===(original?.id??null),'Không thể gửi lại',409);
     }
-    const body=c.status==='pending'?await validate(db,c):c.body;
+    const body=c.operation==='remove'?{}:c.status==='pending'?await validate(db,c):c.body;
     return (await db.query(`insert into revisions(id,actor,kind,scope,target,original,body,operation,status,parent)
       values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id,status`,
       [c.id,actor,c.kind,c.scope,c.target,original,body,c.operation,c.status,c.parent])).rows[0];
@@ -109,7 +115,7 @@ revisions.post('/manage/revisions',guard,async(req,res)=>{
 });
 revisions.get('/admin/revisions',guard,admin,async(_,res)=>{
   res.json((await pgPool.query(`select r.*,a.email,array(select source from assets where id::text in(r.body->>'cover',r.body->>'avatar')) sources
-    from revisions r join accounts a on r.actor=a.id order by submitted desc`)).rows);
+    from revisions r join accounts a on r.actor=a.id where r.status<>'draft' order by submitted desc`)).rows);
 });
 
 async function publish(db:PoolClient,c:Change,original:any,date:string|undefined,decider:string){
@@ -132,6 +138,7 @@ async function publish(db:PoolClient,c:Change,original:any,date:string|undefined
     if(!original) b.slug=target;
     delete b.hidden;
   }
+  if(kind==='reviewer' && original.tiktok_handle!==b.tiktok_handle) b.verified=false;
   if(kind==='place'){
     b.name=b.brand_name+' · '+b.branch_label;
     b.search_text=b.name+' '+b.address;
@@ -139,9 +146,10 @@ async function publish(db:PoolClient,c:Change,original:any,date:string|undefined
     b.raw_address=b.address;
     b.verified_by=decider;
     b.verified_at=new Date();
+    b.coord_source='manual';
     b.shop_verified=!!b.shopeefood_url;
     b.status='published';
-    b.cover_image_url=null;
+    if(b.cover || original?.cover) b.cover_image_url=null;
     if(original && (original.lat!==b.lat || original.lng!==b.lng || original.address!==b.address)) b.google_place_id=null;
   }
   const ids=b.placeIds;

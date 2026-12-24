@@ -13,7 +13,7 @@ export default function Reviewer(){
   const list=places.filter(p=>p.videoCards.some(v=>v.reviewerSlug===slug));
   const clips=list.flatMap(place=>place.videoCards.filter(v=>v.reviewerSlug===slug).map(v=>({place,v})))
     .sort((a,b)=>b.v.postedAt.localeCompare(a.v.postedAt));
-  const videos=[...new globalThis.Map(clips.map(entry=>[entry.v.tiktokUrl,entry])).values()];
+  const videos=[...new globalThis.Map(clips.map(entry=>[entry.v.video_key,entry])).values()];
   const featured=list.find(p=>p.id===r.featuredPlaceId);
   const map='/?reviewer='+encodeURIComponent(slug);
   function choose(index:number){

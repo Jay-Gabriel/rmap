@@ -25,7 +25,7 @@ export function catalog(){
     const authors=(await db.query(`select id,slug,name,tiktok_handle as handle,area as city,bio,avatar,cover,verified,featured
       from reviewers where status='published' order by name`)).rows;
     const cards=(await db.query(`select v.id,v.place_id,v.reviewer_id,r.slug as "reviewerSlug",
-      r.name as "reviewerName",r.tiktok_handle as "reviewerHandle",v.tiktok_url as "tiktokUrl",
+      v.video_key,r.name as "reviewerName",r.tiktok_handle as "reviewerHandle",v.tiktok_url as "tiktokUrl",
       v.note,to_char(v.posted_at,'YYYY-MM-DD') as "postedAt"
       from live_clips v join reviewers r on v.reviewer_id=r.id order by posted_at desc,v.id`)).rows;
     const places=(await db.query('select * from public_places_summary order by id')).rows.map(p=>({
@@ -53,7 +53,7 @@ export function catalog(){
       const reviewed=places.filter(p=>p.videoCards.some(v=>v.reviewer_id===r.id));
       return {...r,featuredPlaceId:reviewed.find(p=>p.id===r.featured)?.id,
         placeCount:reviewed.length,videoCount:new Set(cards.filter(v=>v.reviewer_id===r.id &&
-          reviewed.some(p=>p.id===v.place_id)).map(v=>v.tiktokUrl)).size,
+          reviewed.some(p=>p.id===v.place_id)).map(v=>v.video_key)).size,
         collections:collections.filter(c=>c.reviewer_id===r.id).map(c=>({...c,iconKey:'coffee'}))};
     });
     return {places,reviewers};

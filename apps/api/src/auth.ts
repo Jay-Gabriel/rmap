@@ -49,7 +49,7 @@ auth.get('/auth/callback',async(req,res)=>{
   const token=random();
   await signIn(payload.email.toLowerCase(),payload.sub!,token);
   res.cookie('rmap',token,{...options,maxAge:8*3600000});
-  res.redirect(env.corsOrigin+'/manage');
+  res.redirect((process.env.WEB_BASE_URL||env.corsOrigin)+'/manage');
 });
 export async function signIn(email:string,sub:string,token:string){
   await transaction(async db=>{
@@ -83,7 +83,7 @@ auth.post('/admin/invites',guard,admin,async(req,res)=>{
   await transaction(async db=>{
     await db.query('insert into invitations(email,kind,target,invited_by) values($1,$2,$3,$4)',[email,kind,target,res.locals.actor.id]);
     await createTransport(SMTP_URL).sendMail({from:MAIL_FROM,to:email,subject:'Lời mời quản lý RMap',
-      text:'Đăng nhập bằng Google với email này trong vòng 7 ngày tại '+env.corsOrigin+'/manage'});
+      text:'Đăng nhập bằng Google với email này trong vòng 7 ngày tại '+(process.env.WEB_BASE_URL||env.corsOrigin)+'/manage'});
   });
   res.sendStatus(201);
 });

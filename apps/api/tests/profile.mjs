@@ -70,7 +70,7 @@ try{
   await send(draft('video',video),409);
   await send(draft('video',{...video,tiktok_url:'https://example.com'}),400);
   const add=draft('video',{...video,tiktok_url:'https://www.tiktok.com/@maydichoi/video/123456789'});
-  await send(add);await decide(add.id,400);await decide(add.id,204,'admin',{date:'2025-03-10'});
+  await send(add);await send({...add,id:randomUUID()},409);await decide(add.id,400);await decide(add.id,204,'admin',{date:'2025-03-10'});
   const newClip=(await call('/manage','may')).owned.video.find(v=>v.tiktok_url===add.body.tiktok_url);
   for(const v of [video,newClip]){
     const remove={...draft('video',{},v.id),operation:'remove'};
@@ -86,6 +86,18 @@ try{
   const create=draft('place',{...place,branch_label:'Added'},undefined,one.id);
   await send(create,201,'owner');await decide(create.id);
   assert.equal((await call('/manage','owner')).owned.place.length,2);
+  const conflict=draft('reviewer',profile,may.id);
+  await send(conflict);
+  await pgPool.query("update reviewers set name='Changed' where id=$1",[may.id]);
+  await decide(conflict.id,409);
+  const old=(await call('/manage','may')).owned.collection.find(c=>c.title==='Test');
+  const hide=draft('collection',{...old,hidden:true},old.id);
+  await send(hide);await decide(hide.id);
+  assert.ok(!(await call('/reviewers/'+may.slug)).collections.some(c=>c.id===old.id));
+  const remove={...draft('collection',{},old.id),operation:'remove'};
+  await send(remove);await decide(remove.id);
+  assert.ok(!(await call('/manage','may')).owned.collection.some(c=>c.id===old.id));
+  assert.equal((await call('/places/'+one.id)).videoCards.length,2);
   console.log('PASS profile database integration');
 }finally{
   server.close();redisClient.disconnect();await pgPool.end();

@@ -50,7 +50,7 @@ export function createApp() {
     if(err instanceof ZodError) return void res.status(400).json({error:'Kiểm tra lại '+err.issues[0].path.join('.')});
     const status=err.code==='23505'?409:err.status??500;
     if(status>=500) console.error('API error',err.code??err.name);
-    res.status(status).json({error:err.public?err.message:status===409?'Nội dung trùng hoặc đã được gửi':'Không thể xử lý yêu cầu'});
+    res.status(status).json({error:status===413?'Dữ liệu quá lớn':err.public?err.message:status===409?'Nội dung trùng hoặc đã được gửi':'Không thể xử lý yêu cầu'});
   };
   app.use(errors);
   return app;

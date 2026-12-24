@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Bookmark, ChevronDown, Coins, List, Map, MapPin, Search, User, X } from 'lucide-react';
-import { FloatingCategoryBar } from '../src/components/FloatingCategoryBar';
 import { OnekoCat } from '../src/components/OnekoCat.web';
 import { PlaceDetailModal } from '../src/components/PlaceDetailModal';
 import { PlaceMap, type MapCameraTarget } from '../src/components/PlaceMap.web';
@@ -450,8 +449,6 @@ export default function HomeScreen() {
                 )}
               </View>
             )}
-
-            <FloatingCategoryBar active={foodCategory} compact={isMobile} onChange={setFoodCategory} />
 
             {!isMobile && <OnekoCat />}
 

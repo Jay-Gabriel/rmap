@@ -251,6 +251,7 @@ export function PlaceMap({
   const [mapError, setMapError] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [zoomTier, setZoomTier] = useState<'near' | 'far'>('near');
+  const mapLoadedRef = useRef(false);
 
   const validPlaces = useMemo(
     () => places.filter((p) => isValidCoord(p.lat, p.lng)),
@@ -278,16 +279,19 @@ export function PlaceMap({
         });
 
         map.on('error', (e) => {
-          if (e.error && !mapReady) setMapError(true);
+          if (e.error && !mapLoadedRef.current) setMapError(true);
         });
 
         map.on('zoomend', () => {
           setZoomTier(map.getZoom() < 11 ? 'far' : 'near');
         });
 
-        map.once('load', () => {
+        mapRef.current = map;
+        setMapReady(true);
+
+        const attachOverlay = () => {
           if (!active) return;
-          setMapReady(true);
+          mapLoadedRef.current = true;
           const initialPlace = validPlaces[0];
           void mountRMap(map, {
             signal: abortController.signal,
@@ -322,9 +326,10 @@ export function PlaceMap({
           }).then((ctrl) => {
             if (active) overlayRef.current = ctrl ?? null;
           });
-        });
+        };
 
-        mapRef.current = map;
+        if (map.isStyleLoaded()) attachOverlay();
+        else map.once('style.load', attachOverlay);
       } catch {
         if (active) setMapError(true);
       }
@@ -405,6 +410,9 @@ export function PlaceMap({
       let marker = markersMapRef.current.get(place.id);
       if (!marker) {
         const el = document.createElement('div');
+        el.style.position = 'absolute';
+        el.style.top = '0';
+        el.style.left = '0';
         el.addEventListener('click', (ev) => {
           ev.stopPropagation();
           callbacksRef.current.onSelectPlace(place.id);
@@ -418,7 +426,7 @@ export function PlaceMap({
       const el = marker.getElement();
       if (el.dataset.selected !== String(isSelected)) {
         el.dataset.selected = String(isSelected);
-        el.style.zIndex = isSelected ? '60' : '40';
+        el.style.zIndex = isSelected ? '65' : '45';
         el.replaceChildren(buildMarkerDom(place, isSelected));
       }
     }

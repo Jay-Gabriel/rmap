@@ -28,35 +28,40 @@ rmap/
 - **Không dùng ảnh bản đồ tĩnh, không cần API key trả phí:** Dùng **MapLibre GL JS (v4.7.1)** đọc dữ liệu vector trực tuyến từ **OpenFreeMap** (`https://tiles.openfreemap.org/planet`) kết hợp bảng màu watercolor tùy biến tại `apps/web/public/rmap/style.json` (nền kem `#FFF2DE`, đường `#FFFCF5`, sông `#91CFDF`, công viên `#BBDDA6`, nhà `#F2D8B9`).
 - **Tải theo vùng nhìn:** Bản đồ chỉ tải đúng các ô dữ liệu (vector tiles) của khu vực bạn đang mở, hỗ trợ kéo đi toàn Việt Nam mà không phải tải cả nước cùng lúc.
 
-### 2.3. Vẽ cảnh quan & địa danh bằng WebGL Symbol Layer (`apps/web/src/rmap/index.ts`)
-- **Vấn đề nếu dùng HTML DOM:** Đặt 40–60 thẻ `<div><img>` chồng lên bản đồ buộc CPU tính lại tọa độ 60 lần/giây và trình duyệt phải ghép DOM lên trên WebGL → rất dễ giật lag.
-- **Giải pháp WebGL Native:** Nạp toàn bộ **33 ảnh PNG** vào bộ nhớ card màn hình (GPU Texture Atlas) bằng `map.addImage(...)` 1 lần duy nhất, rồi vẽ bằng **3 WebGL Symbol Layers**:
-  1. `rmap-vn-art`: Cảnh quan thiên nhiên & công trình nền (rừng, cây thông, bụi hoa, ruộng lúa, đồng cỏ, dừa biển, thuyền, sen, nhà, xưởng), xếp **dưới lớp tên đường** để không che chữ.
-  2. `rmap-vn-places`: 10 địa danh đặc trưng Sài Gòn (`landmarks.json`, `priority = 0`) + công trình POI toàn quốc (`pagoda`, `school`, `market`, `building`, `priority = 5`). Bật `icon-allow-overlap` và `icon-ignore-placement` để bấm vào không bao giờ bị ẩn mất địa danh.
-  3. `rmap-vn-cat`: Bé mèo + dấu chân đi theo quán đang chọn qua `setCat([lng, lat])`.
+### 2.3. Vẽ cảnh quan & địa danh bằng GPU Vector Tile Symbol Layers (`apps/web/src/rmap/index.ts`)
+- **Vấn đề nếu dùng HTML DOM hoặc JS quét pixel sau khi kéo (`moveend`/`idle`):**
+  - Đặt 40–60 thẻ `<div><img>` chồng lên bản đồ buộc CPU tính lại tọa độ 60 lần/giây → dễ giật lag.
+  - Dùng JS gọi `queryRenderedFeatures` sau khi thả chuột chỉ đọc được pixel *trong* màn hình nên kéo sang vùng mới sẽ thấy cảnh vật "bật lên sau" (pop-in).
+- **Giải pháp GPU Native (kiểu Google Maps / Mapbox):** Nạp bộ ảnh PNG đã tối ưu vào GPU Texture Atlas bằng `map.addImage(...)` 1 lần duy nhất (với `pixelRatio: 2`), sau đó gắn **trực tiếp 5 lớp WebGL Symbol Layer lên nguồn vector tile `osm`** + **2 lớp GeoJSON tĩnh**:
+  1. `rmap-vn-places` (GeoJSON tĩnh): 10 địa danh đặc trưng Sài Gòn (`landmarks.json`), nạp ngay từ đầu, bật `icon-allow-overlap` và `icon-ignore-placement` để bấm vào không bao giờ bị ẩn.
+  2. `rmap-vn-cat` (GeoJSON tĩnh): Bé mèo + dấu chân đi theo quán đang chọn qua `setCat([lng, lat])`.
+  3. `rmap-vn-nature-landcover` (`osm` / `landcover`, zoom `8+`): Rừng (`forest`), đồng lúa (`rice`), bãi cát (`palm`), đồng cỏ (`tree`).
+  4. `rmap-vn-nature-park` (`osm` / `park`, zoom `9+`): Cây xanh (`tree`) và cây hoa (`blossom`) xen kẽ theo tên công viên.
+  5. `rmap-vn-nature-landuse` (`osm` / `landuse`, zoom `11+`): Vườn cây (`orchard`), đồng ruộng (`fields`), công viên (`blossom`), rừng thông (`pine`), khu dân cư (`home`), phố thương mại (`town`), khu công nghiệp (`factory`).
+  6. `rmap-vn-water-art` (`osm` / `water`, zoom `12+`): Hoa sen (`lotus`) trên hồ và thuyền nhỏ (`boat`) trên sông.
+  7. `rmap-vn-poi` (`osm` / `poi`, zoom `13+`): Chùa/đền (`pagoda`), chợ (`market`), trường học (`school`), công trình (`building`), đặt `icon-padding: 48` và tắt vẽ chữ trùng lặp trên map (bấm vào mới mở popup tên đầy đủ).
 
-### 2.4. Thuật toán tự phân bố cảnh quan toàn Việt Nam (Không nhảy vị trí)
-- **7 Hidden Probe Layers (`opacity: 0`):** Vẽ ẩn 7 lớp dữ liệu của OpenFreeMap (`landuse`, `landcover`, `park`, `water`, `building`, `transportation`, `waterway`) để hàm `pickTerrainAsset()` đọc loại đất tại từng điểm:
-  - Gặp đường (`transportation`) hoặc kênh nhỏ (`waterway`) → **bỏ qua** (không đặt cây giữa đường).
-  - Gặp mặt nước (`water`) → đặt thuyền (`boat`) hoặc hoa sen (`lotus`).
-  - Gặp bãi biển (`beach`/`sand`) → đặt `beach` hoặc dừa (`palm`).
-  - Gặp ruộng (`farmland`), vườn cây (`orchard`), rừng (`forest`/`wood`), công viên (`park`) → đặt đúng hình tương ứng.
-- **Lưới toàn cầu Web Mercator + Hàm băm cố định (`hashCoords`):**
-  - Chia bản đồ thành các ô lưới cố định theo mức zoom (`n = 2^(floor(z) + 3)`), dùng phép toán bit `Math.imul(x, 73856093) ^ Math.imul(y, 19349663)` thay cho `Math.random()`.
-  - **Kết quả:** Kéo bản đồ đi chỗ khác rồi quay lại ở cùng mức zoom, mọi cây/ruộng/nhà vẫn đứng đúng tọa độ cũ.
-- **Điều chỉnh theo 5 tầng zoom:** `5–8` (tỉnh/địa hình), `9–11` (rừng/cảnh quan), `12–14` (nhà/công viên/địa danh), `15–17` (chi tiết khu phố & quán ăn), `18+` (giảm mật độ & độ mờ trang trí để dễ đọc địa chỉ).
+### 2.4. Cơ chế chống lag & hiện sẵn trên toàn 63 tỉnh thành Việt Nam
+- **Không dùng vòng lặp JS khi kéo/zoom:** Toàn bộ việc chọn vị trí đặt icon bên trong từng công viên/cánh đồng/khu rừng (`polylabel`) và tính toán chống đè (`CollisionIndex`) chạy trực tiếp trong **WebWorker + WebGL GPU** của MapLibre ngay lúc ô bản đồ vừa tải về. Kéo đi bất kỳ tỉnh nào trong 63 tỉnh thành, cảnh vật đều đã nằm sẵn trên ô bản đồ, không bị "lướt tới đâu mới hiện".
+- **Tránh bẫy hiệu năng trên lớp `building`:** Tuyệt đối **không gắn `symbol` layer lên `source-layer: 'building'`** (mỗi ô bản đồ Quận 1/Hà Nội có 20.000–40.000 khối nhà → sẽ tạo hàng trăm nghìn hộp va chạm gây khựng nặng). Nhà cửa giữ ở lớp đa giác `fill` cực nhẹ của `style.json`, còn icon nhà chibi chỉ đặt theo cụm ở lớp `landuse` (nhẹ hơn ~1.000 lần).
+- **Lọc chuẩn MapLibre v4:** Toàn bộ `filter` dùng biểu thức `match` thay vì `in` với trường động `get`, đảm bảo `validateStyleMin` đạt **0 lỗi** và bọc `addSafeLayer` để một lớp nền lỗi không bao giờ làm mất lớp địa điểm.
+- **Tối ưu cấu hình WebGL (`PlaceMap.web.tsx`):**
+  - `pixelRatio: Math.min(devicePixelRatio, 1.5)`: Cắt 50–75% số điểm ảnh GPU phải vẽ trên màn hình Retina/2x–3x mà vẫn sắc nét.
+  - `fadeDuration: 0`: Bỏ vòng lặp làm mờ dần 300ms mỗi lần zoom/kéo.
+  - `dragRotate: false`, `pitchWithRotate: false`, `refreshExpiredTiles: false`: Giữ bản đồ phẳng 2D nhẹ nhất, không tải thừa tile ở chân trời 3D.
 
 ### 2.5. Pin quán ăn, Popup & Đồng bộ trạng thái (`PlaceMap.web.tsx`, `app/index.tsx`)
 - **Single Source of Truth (`selectedId` & `filteredPlaces`):** Mọi bộ lọc và từ khóa tìm kiếm đi qua `useMemo` tạo 1 danh sách `filteredPlaces` dùng chung cho cả Sidebar và Bản đồ.
+- **Hiện ghim quán ngay lập tức & Nhúng CSS MapLibre nội bộ:** Gọi `setMapReady(true)` ngay khi khởi tạo instance `Map` (không chờ toàn bộ vector tile tải xong) và nhúng trực tiếp CSS định vị `.maplibregl-marker`, `.maplibregl-popup`, `.maplibregl-canvas-container` vào `rmapWebCss.ts` để ghim quán review không bao giờ bị mất ngay cả khi CDN ngoài (`unpkg.com`) chậm hoặc lỗi.
 - **Tái sử dụng Marker (`markersMapRef`):** Lưu `Map<placeId, Marker>` để không xóa đi tạo lại toàn bộ ghim khi người dùng gõ tìm kiếm; chỉ cập nhật DOM của đúng ghim đổi trạng thái `isSelected`.
-- **Khóa mũi pin đúng tọa độ:** Bọc nội dung pin vào thẻ con `.rmap-pin-container` bên trong thẻ gốc `.maplibregl-marker` (không ghi đè `position: absolute` của MapLibre), và đặt nhãn tên quán ở `position: absolute` dưới mũi nhọn → bấm chọn hay zoom lên xuống pin không bị nhảy vị trí.
+- **Khóa mũi pin đúng tọa độ:** Bọc nội dung pin vào thẻ con `.rmap-pin-container` bên trong thẻ gốc `.maplibregl-marker`, và đặt nhãn tên quán ở `position: absolute` dưới mũi nhọn → bấm chọn hay zoom lên xuống pin không bị nhảy vị trí.
 - **Clustering:** Khi thu nhỏ `zoom < 11`, tự động gom các quán gần nhau thành vòng tròn đếm số quán và ẩn popup để màn hình sạch gọn.
 - **Đồng bộ Popup Quán ↔ Popup Địa danh:** Bấm vào địa danh gọi `onSelectPlace(null)` để trả `selectedId` về `null`; bấm nút `✕` trên popup quán cũng gọi `onSelectPlace(null)` để đóng popup + thu nhỏ pin + bỏ highlight Sidebar cùng lúc.
 - **Lưu danh sách (`savedPlaces.ts`):** Lưu vào `localStorage`, tự rơi về bộ nhớ tạm (`memoryFallback`) nếu trình duyệt chặn lưu trữ.
 - **Linh vật `oneko.js` (`OnekoCat.web.tsx`):** Sprite `oneko.gif` chỉ **3.3KB**, chạy ở 10fps theo `mousemove`, `pointer-events: none` để không cản click bản đồ.
 
 ### 2.6. Bài học thực tế với `react-native-web`
-- **Lỗi bộ gõ tiếng Việt IME (Telex/Unikey/IBus):** Component `<TextInput>` của `react-native-web` dễ bị lặp chữ (`"hung"` → `"hunghung"`) do trùng sự kiện composition. **Cách xử lý:** Dùng thẻ `<input>` HTML thuần (có `autoFocus`) cho các ô tìm kiếm trên Web.
+- **Lỗi bộ gõ tiếng Việt IME (Telex/Unikey/IBus):** Component `<TextInput>` của `react-native-web` và `<input value={...}>` dạng controlled dễ bị lặp chữ (`"hung"` → `"hunghung"`) do trùng sự kiện composition. **Cách xử lý:** Dùng thẻ `<input defaultValue="">` uncontrolled kết hợp `ref` + `onCompositionStart` / `onCompositionEnd` cho cả ô tìm kiếm quán lẫn ô tìm 63 tỉnh thành.
 
 ---
 
@@ -65,8 +70,10 @@ rmap/
 | Kỹ thuật | Chi tiết áp dụng | Tác dụng thực tế |
 |---|---|---|
 | **Nén & Resize ảnh bằng Python `Pillow`** | Hạ 10 địa danh về `240px`, 23 cảnh quan/công trình về `144px` bằng bộ lọc **`LANCZOS`** + `optimize=True`, cắt viền thừa bằng `getbbox()`, nạp với `pixelRatio: 2` | Giảm tổng 33 ảnh từ **6.2MB → 1.2MB** (nhẹ hơn 5.2 lần) và giảm **~50 lần VRAM GPU** (từ ~4MB xuống ~80KB/tấm) mà vẫn sắc nét trên màn Retina |
-| **WebGL Symbol Layer** | Vẽ toàn bộ cảnh quan/địa danh trên GPU thay vì DOM | 0% CPU khi kéo/zoom, giữ 60fps |
-| **Giới hạn ngân sách quét (`idle`)** | Chỉ tính lưới khi người dùng dừng kéo map, giới hạn tối đa **420 điểm** (140 ở zoom 18+) và so sánh `signature` để không vẽ lặp | Mỗi lần tính mất < 5ms, không khựng khi kéo |
+| **GPU Vector Tile Symbol Layers** | Gắn trực tiếp 5 lớp cảnh quan/POI vào nguồn `osm` thay vì DOM hay vòng lặp JS `moveend` | Cảnh vật hiện sẵn ngay khi kéo/zoom toàn quốc, 0% CPU JS tính toán tọa độ |
+| **Chặn bẫy va chạm `building` + Tắt chữ POI phụ** | Không gắn `symbol` lên lớp `building`, chỉ gắn ở `landuse` và tăng `icon-padding` (`36–72px`) | Giảm hàng trăm nghìn phép kiểm tra va chạm mỗi frame, giữ 60 FPS kể cả ở trung tâm Quận 1 / Hà Nội |
+| **Giới hạn `pixelRatio <= 1.5` & `fadeDuration: 0`** | Cấu hình trực tiếp trên `maplibregl.Map`, tắt xoay 3D (`dragRotate: false`) | Cắt 50–75% tải GPU trên màn hình Retina/2x–3x, zoom mượt không khựng |
+| **Inline CSS MapLibre + Mount ghim sớm** | Nhúng CSS định vị marker/popup vào bundle và gọi `setMapReady(true)` ngay khi tạo map | Ghim quán review hiện tức thì, không bị mất khi CDN ngoài chậm |
 | **Dynamic Code Splitting** | `await import('maplibre-gl')` để Metro tách `maplibre-gl` (797KB) thành chunk riêng | Header, thanh tìm kiếm và danh sách quán hiện lên ngay lập tức |
 | **Cache ảnh & `AbortController`** | `IMAGE_CACHE` + `img.decode()` song song (`Promise.all`), hủy sạch bằng `AbortController` + `destroy()` khi unmount | Không tải lại ảnh khi chuyển màn hình, tránh rò rỉ bộ nhớ |
 

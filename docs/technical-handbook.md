@@ -87,7 +87,7 @@ rmap/
 
 ## 4. Kỹ thuật Backend & Hạ tầng (`infra/`, `apps/api/`)
 
-- **Docker Compose (`infra/docker-compose.yml`):** Chạy 2 container cô lập `postgis/postgis:16-3.4-alpine` (cổng `5432`) và `redis:7-alpine` (cổng `6379`) có `healthcheck` và `volumes` giữ dữ liệu bền vững; gắn `./postgres` vào `/docker-entrypoint-initdb.d` để tự nạp `01_schema.sql` và `02_seed.sql` lần đầu.
+- **Docker Compose (`infra/docker-compose.yml`):** Chạy MinIO nội bộ cùng `postgis/postgis:16-3.4-alpine` (cổng `5432`) và `redis:7-alpine` (cổng `6379`) có `healthcheck` và `volumes` giữ dữ liệu bền vững; gắn `./postgres` vào `/docker-entrypoint-initdb.d` để tự nạp `01_schema.sql` và `02_seed.sql` lần đầu.
 - **PostgreSQL + PostGIS:** Lưu tọa độ quán bằng kiểu `GEOGRAPHY(Point, 4326)` có chỉ mục **GiST** để lọc bán kính (`ST_DWithin`) và sắp xếp khoảng cách (`ST_Distance`) tính theo mét thực tế. Dùng SQL View `public_places_summary` tự động tính `video_count`, `reviewer_count` (`COUNT(DISTINCT reviewer_id)`) và chỉ công khai quán còn ít nhất 1 video hợp lệ.
 - **Connection Pool (`pg.Pool`):** Giữ sẵn tối đa 10 kết nối TCP tái sử dụng tới Postgres thay vì bắt tay TCP mới cho mỗi request.
 - **Redis Cache & Graceful Degradation (`ioredis`):** Tắt `enableOfflineQueue: false`, đặt timeout ngắn `1500ms` và bắt sự kiện `.on('error')` để khi Redis tắt, server **không crash** mà trả `HTTP 200` (`status: "degraded"`) và đọc thẳng từ Postgres.
@@ -112,8 +112,15 @@ rmap/
 ### 8. Trang Reviewer (M2), Trang Quán (M3) & Báo sai (M4)
 - **Expo Router Dynamic Routes (`app/reviewers/[slug].tsx`, `app/places/[id].tsx`):** Cho phép mở trực tiếp link chia sẻ từ bio TikTok hoặc tin nhắn bạn bè mà không cần đăng nhập; tự hiển thị trang báo lỗi 404 thân thiện khi `slug`/`id` không tồn tại.
 - **Đồng bộ 2 chiều qua URL Query (`?reviewer=`, `?collection=`, `?place=`):** Bấm *"Xem bản đồ N quán"* từ M2 hoặc *"Xem trên bản đồ"* từ M3 sẽ quay lại bản đồ M1 kèm bộ lọc đúng reviewer/bộ sưu tập hoặc tự động bay camera tới đúng quán.
-- **Bảo vệ link ngoài tập trung (`src/lib/safeUrl.ts`):** Mọi nút mở TikTok, Google Maps, ShopeeFood đều đi qua `isSafeHttpsUrl` / `openSafeHttpsUrl` để chặn triệt để link độc hại (`javascript:`, `http://` không an toàn) theo chuẩn ISO/IEC 25010:2023.
-- **Báo sai chống gửi trùng (`src/components/ReportModal.tsx`):** Dùng chung cho Khách và Chủ quán với 5 lý do chuẩn PRD; tự sinh `requestId` duy nhất cho mỗi lần mở form để sẵn sàng chống tạo bản ghi lặp (idempotent) khi nối với API `POST /v1/reports`.
-- **Responsive Desktop Bento vs Mobile 1 cột (`width >= 960px`):** M2 & M3 giữ nguyên 1 cột tràn ngang trên điện thoại; trên máy tính hiển thị `RMapHeader` full-width kèm bố cục Bento (`maxWidth: 1280px`): Hàng 1 chia ngang 60/40 bằng chiều cao (Hero + thanh tóm tắt đối xứng thẻ kem ấm), Hàng 2 & 3 là dải thẻ ngang `16:10` đồng nhất.
-- **Chuyển đổi chế độ đối tác & Kho CRUD bền vững (`src/lib/demoRole.ts`, `src/lib/rmapStore.ts`, `AccountSwitcher.tsx`, `RMapModal.tsx`):** Khách xem mặc định không có tài khoản (lọc Khám phá/Bộ sưu tập/Đã lưu ngay trên M1); Reviewer và Chủ quán có đầy đủ CRUD (hồ sơ, bộ sưu tập, video TikTok, chi nhánh, tiện ích 3 trạng thái) qua Modal gọn đẹp, lưu bền vào `localStorage` có `in-memory fallback` và đồng bộ tức thì giữa M1/M2/M3 qua `CustomEvent` + `storage` event.
-- **Giải phóng WebGL & đường dẫn bản đồ tuyệt đối (`app/_layout.tsx`, `src/rmap/index.ts`):** Dùng `<Slot />` kết hợp `router.replace` để hủy sạch MapLibre WebGL context khi rời trang bản đồ (chống chồng nhiều WebGL gây lag), và dùng `getStyleURL()` đường dẫn tuyệt đối (`/rmap/style.json` hoặc `/rmap/rmap/style.json` trên GitHub Pages) tránh tải nhầm đường dẫn khi quay lại từ trang con.
+- Tách trang công khai khỏi /manage. Mọi phiên quản lý dùng cookie HttpOnly, quyền theo tài khoản và UUID. API không tin vai trò từ trình duyệt. Chỉ danh sách đã lưu tiếp tục dùng localStorage.
+- Video TikTok cần URL bài gốc theo mẫu https://www.tiktok.com/@handle/video/123. Chỉ đưa video đã xác minh vào kết quả. Báo sai dùng request_id để tránh trùng.
+
+### Vận hành hồ sơ
+
+1. Với cơ sở dữ liệu mới, áp dụng 01_schema.sql rồi 03_profiles.sql. Chỉ dùng 02_seed.sql ở môi trường mẫu. Với cơ sở đã chạy 01, sao lưu và áp dụng riêng 03 một lần bằng psql với ON_ERROR_STOP. Không xóa volume.
+2. Chạy npm install tại từng app. Cấu hình API theo .env.example, dùng cùng site cho web và API, CORS_ORIGIN là origin web, WEB_BASE_URL gồm cả tiền tố đường dẫn nếu có. Đặt EXPO_PUBLIC_API_URL gồm /v1 khi build web. Mặc định bản dev gọi http://localhost:4000/v1 và bản xuất tĩnh gọi /v1. GitHub Pages riêng lẻ không chạy backend.
+3. Đăng ký redirect URI Google trùng GOOGLE_CALLBACK. Đặt SMTP_URL và MAIL_FROM của dịch vụ được phép. Cấp admin đầu tiên bằng INSERT INTO accounts(email,admin) VALUES ('admin@example.invalid',true) với email Google thực của quản trị viên viết thường. Mời đối tác từ /manage, lời mời hết hạn sau 7 ngày. Đăng nhập lại để nhận thêm phạm vi mới.
+4. Tạo bucket riêng tư trước khi tải ảnh. Cấu hình S3_ENDPOINT không kèm bucket và không có dấu / cuối. Dùng tài khoản chỉ có quyền đọc và ghi trên bucket đó. Compose có MinIO cục bộ cổng 9000. Thay khóa mẫu ngoài môi trường dev.
+5. API dùng npm run dev, web dùng npm run dev. Kiểm tra /health và /v1/catalog. Cần đối chiếu nguồn, địa chỉ, ảnh, quyền sử dụng, bài gốc, ngày đăng và liên kết giao hàng trước khi duyệt. Ảnh đã từng công khai có thể còn truy cập bằng URL cũ sau khi thay.
+6. Chạy npm run build trong apps/api, đặt TEST_DATABASE_URL trỏ PostgreSQL cục bộ có tên kết thúc bằng _test. Chạy node tests/profile.mjs. Test tạo và xóa database riêng, cần quyền tạo database. Workflow Profile acceptance mô tả cách chạy kiểm thử ảnh và trình duyệt với tài khoản thử.
+7. Giữ bản mới trong môi trường tách biệt đến khi được phép phát hành. Khi cần quay lại, chuyển lưu lượng về bản trước và giữ nguyên dữ liệu để đối soát.

@@ -3,6 +3,7 @@ import {createHash,randomBytes} from 'node:crypto';
 import {createRemoteJWKSet,jwtVerify} from 'jose';
 import {createTransport} from 'nodemailer';
 import {z} from 'zod';
+import {canDemo,openDemo,profiles} from './demo.js';
 import {env} from './config/env.js';
 import {pgPool} from './db/postgres.js';
 import {check,transaction,uuid} from './common.js';
@@ -18,7 +19,7 @@ export const guard:RequestHandler=async(req,res,next)=>{
   res.set('Cache-Control','no-store');
   const token=digest(cookie(req,'rmap'));
   const {rows:[actor]}=await pgPool.query(`select a.id,a.email,a.admin from sessions s join accounts a on a.id=s.actor
-    where token=$1 and expires>now()`,[token]);
+    where token=$1 and expires>now() and ($2 or coalesce(a.subject,'') not like 'demo:%')`,[token,canDemo(req)]);
   check(actor,'Cần đăng nhập bằng tài khoản được mời',401);
   res.locals.actor=actor;
   next();
@@ -27,6 +28,15 @@ export const admin:RequestHandler=(_,res,next)=>{
   check(res.locals.actor.admin,'Chỉ dành cho quản trị viên',403);
   next();
 };
+auth.get('/auth/demo',(req,res)=>{
+  res.set('Cache-Control','no-store').json(canDemo(req)?profiles.map(({id,label})=>({id,label})):[]);
+});
+auth.post('/auth/demo',async(req,res)=>{
+  check(canDemo(req),'Không tìm thấy',404);
+  const token=random();
+  await openDemo(req.body?.id,digest(token),digest(cookie(req,'rmap')));
+  res.cookie('rmap',token,{...options,maxAge:8*3600000}).sendStatus(204);
+});
 auth.get('/auth/google',(_,res)=>{
   check(client_id && redirect_uri && client_secret,'Chưa cấu hình Google',503);
   const state=random();

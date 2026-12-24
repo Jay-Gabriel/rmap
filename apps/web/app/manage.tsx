@@ -52,6 +52,41 @@ function Invite({targets}:{targets:Fields[]}){
     <button className="primary" disabled={busy}>Gửi lời mời</button><p role="status">{message}</p></form>;
 }
 
+function Login(){
+  const [profiles,setProfiles]=useState<{id:string;label:string}[]|null>(null);
+  const [busy,setBusy]=useState('');
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    if(!__DEV__){setProfiles([]);return}
+    api('/auth/demo').then(setProfiles).catch(()=>setError('Không tải được danh sách đăng nhập.'));
+  },[]);
+  async function login(id:string){
+    setBusy(id);setError('');
+    try{
+      await api('/auth/demo',{id});
+      await api('/me');
+      location.reload();
+    }catch{
+      setError('Đăng nhập chưa thành công. Vui lòng thử lại.');
+      setBusy('');
+    }
+  }
+  return <Page title="Đối tác"><div className="box pad stack" style={{maxWidth:480,margin:'6vh auto'}}>
+    <h1>Đăng nhập RMap</h1>
+    {!profiles ? <Notice text={error||'Đang tải…'}/> : profiles.length ? <>
+      <small>Chọn tài khoản mẫu để thử. Thay đổi được lưu trong cơ sở dữ liệu thử.</small>
+      {profiles.map(({id,label})=><button key={id} disabled={!!busy} className="outline" onClick={()=>login(id)}>
+        {busy===id?'Đang đăng nhập…':label}
+      </button>)}
+      {error&&<p role="alert">{error}</p>}
+    </> : <>
+      <p>Dùng email Google đã được quản trị viên mời.</p>
+      <a className="primary" href={API+'/auth/google'}>Đăng nhập bằng Google</a>
+    </>}
+    <button onClick={()=>router.replace('/')}>← Về bản đồ</button>
+  </div></Page>;
+}
+
 export default function Manage(){
   const {places,reviewers,error:catalogError}=useRMapStore();
   const [data,setData]=useState<Fields>();
@@ -71,9 +106,7 @@ export default function Manage(){
     }catch(e){fail((e as Fields).status===401?'login':(e as Error).message)}
   }
   useEffect(()=>{refresh()},[]);
-  if(error==='login')return <Page title="Đối tác"><div className="box pad stack"><h1>Quản lý hồ sơ</h1>
-    <p>Dùng email Google đã được quản trị viên mời. Bạn có thể xem và lưu quán mà không cần đăng nhập.</p>
-    <a className="primary" href={API+'/auth/google'}>Đăng nhập bằng Google</a></div></Page>;
+  if(error==='login')return <Login/>;
   if(!data||error||catalogError)return <Page title="Quản lý"><Notice text={error||catalogError||'Đang tải…'}/></Page>;
   const {owned,history,me,choices,queue}=data;
   const tabs:Record<string,string>={home:'Tổng quan',...(owned.reviewer.length?{reviewer:'Hồ sơ',collection:'Bộ sưu tập',video:'Video review'}:{}),

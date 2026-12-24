@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev:demo": "NODE_ENV=development RMAP_DEMO_LOGIN=1 DATABASE_URL=postgresql://rmap:rmap_dev_password@localhost:5432/rmap_profile_dev tsx watch src/server.ts",
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",

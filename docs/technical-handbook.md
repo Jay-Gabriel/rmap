@@ -124,3 +124,7 @@ rmap/
 5. API dùng npm run dev, web dùng npm run dev. Kiểm tra /health và /v1/catalog. Cần đối chiếu nguồn, địa chỉ, ảnh, quyền sử dụng, bài gốc, ngày đăng và liên kết giao hàng trước khi duyệt. Ảnh đã từng công khai có thể còn truy cập bằng URL cũ sau khi thay.
 6. Chạy npm run build trong apps/api, đặt TEST_DATABASE_URL trỏ PostgreSQL cục bộ có tên kết thúc bằng _test. Chạy node tests/profile.mjs. Test tạo và xóa database riêng, cần quyền tạo database. Workflow Profile acceptance mô tả cách chạy kiểm thử ảnh và trình duyệt với tài khoản thử.
 7. Giữ bản mới trong môi trường tách biệt đến khi được phép phát hành. Khi cần quay lại, chuyển lưu lượng về bản trước và giữ nguyên dữ liệu để đối soát.
+
+### Đăng nhập mẫu cục bộ
+
+Trong apps/api, chạy npm run dev:demo với database cục bộ rmap_profile_dev đã nạp ba tệp SQL trong infra/postgres theo thứ tự. Trong apps/web chạy npm run dev rồi mở /manage. Chọn Mây, An, chủ hai chi nhánh Hiên Nắng hoặc admin. Đăng xuất để đổi tài khoản. Các thay đổi ghi vào database thử. Chạy lại API bằng npm run dev để tắt đăng nhập mẫu và vô hiệu hóa phiên mẫu. Không dùng tài nguyên production cho chế độ này.

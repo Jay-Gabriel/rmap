@@ -33,13 +33,13 @@ export default function Branch(){
   }
   const prices=[p.priceMinVnd,p.priceMaxVnd].filter(n=>n!=null).map(n=>n!.toLocaleString('vi-VN')+'đ');
   return <Page title="Chi nhánh" action={<button onClick={save} aria-label="Lưu"><Bookmark size={18} fill={saved[p.id]?'currentColor':'none'}/>{saved[p.id]==='liked'?'Thích':saved[p.id]?'Đã lưu':'Lưu'}</button>}>
-    <div className="box"><Poster src={p.coverImageUrl}/>
+    <div className="box">{p.coverImageUrl&&<Poster src={p.coverImageUrl}/>}
       <div className="pad stack">
         <div><small>{{cafe:'Cà phê',restaurant:'Nhà hàng',fast_food:'Đồ ăn nhanh'}[p.category]} · {p.area}</small>
         <h1>{p.brandName} <span className="accent">· {p.branchLabel}</span></h1>
         <div className="row">{p.address}<button onClick={async()=>{try{await navigator.clipboard.writeText(p.address);setMsg('Đã sao chép địa chỉ')}catch{setMsg('Không sao chép được')}}}>Sao chép địa chỉ</button></div></div>
         <div className="row">{p.openingHoursText&&<span className="chip">{p.openingHoursText}</span>}
-          {p.isOpenNow===true&&'Đang mở'} {prices.length?prices.join(' – ')+(p.priceUnit?' / '+unit[p.priceUnit]:''):'Chưa rõ giá'}
+          {p.isOpenNow===true&&<span className="chip">Đang mở</span>} <span>{prices.length?prices.join(' – ')+(p.priceUnit?' / '+unit[p.priceUnit]:''):'Chưa rõ giá'}</span>
         </div>
         <small>Kiểm tra lần cuối {p.verifiedAt} · Giá trong clip có thể đã thay đổi.</small>
         <div className="row">{p.directionsEnabled?<a className="primary" target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.mapsQuery)}><Navigation size={18}/>Chỉ đường</a>:<small>Tạm ngừng chỉ đường</small>}
@@ -49,11 +49,12 @@ export default function Branch(){
       </div>
     </div>
     <section className="box pad stack"><h2>Giới thiệu & tiện ích</h2><p>{p.summaryText}</p>
+      <div className="row">{p.purposeTags.map(t=><span className="chip" key={t}>{({'hoc-lam-viec':'Học/Làm việc','hen-ho':'Hẹn hò','tu-tap':'Tụ tập','chup-anh':'Chụp ảnh','gia-dinh':'Gia đình','nhau-dem':'Nhậu đêm'} as Record<string,string>)[t]??t}</span>)}</div>
       <div className="row">{Object.entries(p.amenities).map(([k,v])=><span key={k} className="chip">{amenities[k as keyof typeof amenities]} · {{yes:'Có',no:'Không',unknown:'Chưa rõ'}[v]}</span>)}</div>
     </section>
     <section><div className="row"><h2>{clips.length} video từ {new Set(clips.map(c=>c.reviewerSlug)).size} reviewer</h2></div>
       <div className="box">{clips.map(v=><Clip key={v.id} place={p} v={v} author/>)}</div></section>
-    {!!others.length&&<section><h2>Chi nhánh cùng thương hiệu</h2>{others.map(o=><button key={o.id} onClick={()=>router.push('/places/'+o.id)}>{o.name} →</button>)}</section>}
+    {!!others.length&&<section><h2>Chi nhánh cùng thương hiệu</h2>{others.map(o=><button key={o.id} onClick={()=>router.push('/places/'+o.id+(reviewer?'?reviewer='+encodeURIComponent(reviewer):''))}>{o.name} →</button>)}</section>}
     <section><button onClick={()=>{setOpen(!open);setId(crypto.randomUUID())}}>Báo thông tin sai</button>
       {open&&<form className="box pad" onSubmit={async e=>{
         e.preventDefault();if(busy)return;

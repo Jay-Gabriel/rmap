@@ -4,7 +4,8 @@ import {Image} from 'react-native';
 import {ArrowLeft,Share2,Play,ChevronRight} from 'lucide-react';
 import type {Place,VideoCard} from '../data/mockData';
 
-export const cat=require('../../assets/chibi/title-cat.png');
+const background=require('../../assets/chibi/watercolor-map-bg.jpg');
+const cat=require('../../assets/chibi/cat-peek.png');
 const css=`
 .rm{height:100%;overflow:auto;background:#fff9f1;color:#35271f;font:15px/1.55 'Be Vietnam Pro',Arial,sans-serif;--coral:#bb4025;--line:#eedecd}
 .rm *{box-sizing:border-box}
@@ -33,7 +34,7 @@ const css=`
 .rm section>.row:first-child{margin-bottom:12px}
 .rm small,.rm .sub{font-size:14px;color:#715d50}
 .rm .accent{color:var(--coral);font-weight:bold}
-.rm .poster{position:relative;background:linear-gradient(115deg,#ffd7b7,#fff0ce);height:175px;display:flex;align-items:center;justify-content:flex-end;padding:0 8%}
+.rm .poster{position:relative;background:linear-gradient(115deg,#ffd7b7,#fff0ce);height:160px;display:flex;align-items:center;align-items:flex-end;justify-content:flex-end;padding:0 8%}
 .rm .poster img,.rm .photo{width:100%;height:100%;object-fit:cover}
 .rm .poster>img{position:absolute;inset:0}
 .rm .avatar{width:105px;height:105px;margin-top:-60px;position:relative;border-radius:50%;border:5px solid white;background:#ffeadc;display:grid;place-items:center;font-size:36px;color:#983d25;font-weight:700;overflow:hidden}
@@ -46,7 +47,7 @@ const css=`
 .rm .clip:last-child{border:0}
 .rm .play{background:#ffeadb;border-radius:50%;width:46px;height:46px;display:grid;place-items:center;color:var(--coral)}
 .rm input,.rm select,.rm textarea{font:inherit;border:1px solid #dac8b7;background:white;color:inherit;min-height:44px;border-radius:12px;padding:10px;width:100%;min-width:0}
-.rm label{display:block;margin:12px 0;font-weight:600}
+.rm label{display:block;min-height:44px;margin:12px 0;font-weight:600}
 .rm input[type=checkbox]{min-height:auto;width:20px;height:20px;vertical-align:middle;accent-color:#ba4225}
 .rm .stack{display:grid;gap:14px}
 .rm .manage{display:grid;grid-template-columns:230px minmax(0,1fr);gap:24px}
@@ -80,13 +81,14 @@ export function Page({title,children,action,back}:{title:string;children:React.R
     setTimeout(()=>set(''),3000);
   }
   return <div className="rm"><style>{css}</style><header><div>
-    <button aria-label="Quay lại" onClick={back??(()=>router.canGoBack()?router.back():router.replace('/'))}><ArrowLeft size={19}/> <span className="wide">Quay lại</span></button>
+    <button aria-label="Quay lại" onClick={back??(()=>router.canGoBack()?router.back():router.replace('/'))}><ArrowLeft size={19}/> <span className="wide">{title==='Reviewer'?'Bản đồ':'Quay lại'}</span></button>
     <div className="row"><strong className="accent">RMap</strong> · {title}</div>
-    <div className="row">{action}<button aria-label="Chia sẻ" onClick={share}><Share2 size={18}/><span className="wide">Chia sẻ</span></button></div>
+    <div className="row">{action}{title!=="Quản lý"&&<button aria-label="Chia sẻ" onClick={share}><Share2 size={18}/><span className="wide">Chia sẻ</span></button>}</div>
   </div></header><main>{children}</main>{message && <div role="status" className="toast">{message}</div>}</div>;
 }
 export function Poster({src}:{src?:string}){
-  return <div className="poster">{src?<img alt="" src={src}/>:<Image source={cat} resizeMode="contain" style={{width:175,height:125}}/>}</div>;
+  return <div className="poster">{src?<img alt="" src={src}/>:<><Image source={background} resizeMode="cover" style={{position:'absolute',inset:0,opacity:0.55}}/>
+      <Image source={cat} resizeMode="contain" style={{width:120,height:106}}/></>}</div>;
 }
 export function Notice({text}:{text:string}){
   return <div className="box pad" role="status">{text} <button onClick={()=>location.reload()}>Thử lại</button></div>;

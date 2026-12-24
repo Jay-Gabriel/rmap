@@ -82,6 +82,7 @@ export default function Manage(){
   const profile=owned.reviewer.find((r:Fields)=>r.id===scope);
   function change(next:string){setEdit(undefined);setTab(next);set('')}
   function begin(item?:Fields,remove=false){
+    document.querySelector('.rm')?.scrollTo(0,0);
     setEdit({kind,scope:kind==='place'?item?.id??owned.place[0].id:scope,target:item?.id,
       operation:remove?'remove':'save',body:item??defaults[kind]});
     set('');
@@ -90,8 +91,8 @@ export default function Manage(){
     <nav><div className="box pad">{Object.entries(tabs).map(([k,v])=><button key={k} className={tab===k?'active':''} onClick={()=>change(k)}>{v}</button>)}</div></nav>
     <div><select className="compact" aria-label="Menu quản lý" value={tab} onChange={e=>change(e.target.value)}>
       {Object.entries(tabs).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
-      <div className="row spread"><small style={{overflowWrap:'anywhere'}}>{me.email}</small>
-      <button onClick={async()=>{await api('/auth/logout',{});location.reload()}}>Đăng xuất</button></div>
+      <div className="row spread"><div className="row">{profile?.avatar&&<img src={API+'/media/'+profile.avatar} alt="" style={{width:40,height:40,borderRadius:24,objectFit:'cover'}}/>}<small style={{overflowWrap:'anywhere'}}>{me.email}</small></div>
+      <button onClick={async()=>{try{await api('/auth/logout',{});location.reload()}catch{set('Không đăng xuất được, thử lại')}}}>Đăng xuất</button></div>
       {message&&<p className="chip" role="status">{message}</p>}
       {edit?<Editor edit={edit} places={places} choices={choices} finish={msg=>msg?refresh(msg):setEdit(undefined)}/>:<div className="stack">
         {tab==='home'&&<div className="box pad stack"><h1>Quản lý hồ sơ</h1><p>Nội dung đang công khai được giữ nguyên trong lúc chờ duyệt.</p>

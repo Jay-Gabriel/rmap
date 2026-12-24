@@ -12,6 +12,16 @@ const labels:Record<string,string>={name:'Tên hiển thị',tiktok_handle:'TikT
   operating_status:'Hoạt động',price_min_vnd:'Giá từ (đ)',price_max_vnd:'Giá đến (đ)',price_unit:'Đơn vị',
   summary_text:'Giới thiệu',purpose_tags:'Mục đích',shopeefood_url:'Link ShopeeFood',avatar:'Ảnh đại diện',cover:'Ảnh bìa',
   amenities_json:'Tiện ích',opening_hours_json:'Giờ mở cửa',posted_at:'Ngày đăng'};
+function describeObject(key:string,value:Fields){
+  if(key==='amenities_json'){
+    const names:Record<string,string>={air_conditioning:'Điều hòa',car_parking:'Bãi ô tô',kids_play_area:'Khu trẻ em',pet_friendly:'Thú cưng'};
+    return Object.entries(value).map(([k,v])=>names[k]+' '+(v==='yes'?'có':v==='no'?'không':'chưa rõ')).join(' · ');
+  }
+  if(key==='opening_hours_json'){
+    return ['mon','tue','wed','thu','fri','sat','sun'].map((day,i)=>(i===6?'CN':'T'+(i+2))+' '+(value.weekly?.[day]?.map((pair:string[])=>pair.join('–')).join(', ')||'—')).join(' · ');
+  }
+  return JSON.stringify(value);
+}
 export function Preview({body,choices=[]}:{body:Fields;choices?:Fields[]}){
   return <div className="box pad preview">{Object.entries(body).map(([k,v])=>{
     if(!labels[k])return null;
@@ -19,7 +29,7 @@ export function Preview({body,choices=[]}:{body:Fields;choices?:Fields[]}){
     return <div key={k}><strong>{labels[k]} </strong>
       {v==null?'—':['avatar','cover'].includes(k)?<img className="thumb" src={media(v)} alt={labels[k]}/>:
         Array.isArray(v)?v.map(describe).join(', '):typeof v==='boolean'?(v?'Có':'Không'):
-        ['place_id','featured'].includes(k)?describe(v):typeof v==='object'?JSON.stringify(v):
+        ['place_id','featured'].includes(k)?describe(v):typeof v==='object'?describeObject(k,v):
         k==='tiktok_url' && /^https:\/\/www\.tiktok\.com\//.test(v)?<a href={v} rel="noreferrer" target="_blank">{v}</a>:String(v)}
     </div>;
   })}</div>;
@@ -58,7 +68,7 @@ export function Editor({edit,places,choices,finish}:{edit:Edit;places:Place[];ch
   const [query,search]=useState('');
   const reviewed=places.filter(p=>p.videoCards.some(v=>v.reviewer_id===edit.scope));
   const update=(key:string,value:unknown)=>setBody(b=>({...b,[key]:value}));
-  const field=(k:string,type='text')=><label key={k}>{labels[k]}<input type={type} value={body[k]??''} maxLength={1200}
+  const field=(k:string,type='text')=><label key={k}>{labels[k]}<input type={type} value={body[k]??''} step={type==='number'?'any':undefined} maxLength={1200}
     onChange={e=>update(k,type==='number'?(e.target.value?Number(e.target.value):null):e.target.value||null)}/></label>;
   const select=(k:string,items:Record<string,string>)=><label>{labels[k]}<select value={body[k]??''} onChange={e=>update(k,e.target.value||null)}>
     <option value="">Chọn…</option>{Object.entries(items).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>;
@@ -68,11 +78,12 @@ export function Editor({edit,places,choices,finish}:{edit:Edit;places:Place[];ch
     try{
       await api('/manage/revisions',{...edit,id,body,status});
       finish(status==='draft'?'Đã lưu nháp':'Đã gửi duyệt');
-    }catch(e){setError((e as Error).message);lock(false)}
+    }catch(e){setError((e as Error).message.replace(/Kiểm tra lại (\w+)/,(_,k)=>'Kiểm tra lại '+(labels[k]??k)));lock(false)}
   }
   const ids:string[]=body.placeIds??[];
   return <div className="box pad stack"><h2>{edit.operation==='remove'?'Yêu cầu gỡ · ':''}{kinds[edit.kind]}</h2>
-    {preview||edit.operation==='remove'?<Preview body={body} choices={choices}/>:<fieldset disabled={busy} style={{minWidth:0,border:0,padding:0}}>
+    {(preview||edit.operation==='remove')&&<Preview body={body} choices={choices}/>}
+    <fieldset hidden={preview||edit.operation==='remove'} disabled={busy} style={{minWidth:0,border:0,padding:0}}>
     {edit.kind==='reviewer'&&<>{field('name')}{field('tiktok_handle')}{field('area')}{field('bio')}
       {select('featured',Object.fromEntries(reviewed.map(p=>[p.id,p.name])))}
       {picture('avatar')}{picture('cover')}</>}
@@ -104,7 +115,7 @@ export function Editor({edit,places,choices,finish}:{edit:Edit;places:Place[];ch
         return <label key={day}>{i===6?'Chủ nhật':'Thứ '+(i+2)}<input defaultValue={weekly[day]?.map((pair:string[])=>pair.join('-')).join(', ')}
           onChange={e=>update('opening_hours_json',{tz:'Asia/Ho_Chi_Minh',weekly:{...weekly,[day]:e.target.value?e.target.value.split(',').map(v=>v.trim().split('-')):[]}})}/></label>;
       })}</div>{picture('cover')}</>}
-    </fieldset>}
+    </fieldset>
     {error&&<p role="alert" className="accent">{error}</p>}
     <div className="row"><button onClick={()=>finish()} disabled={busy}>Hủy</button>
       <button onClick={()=>send('draft')} disabled={busy}>Lưu nháp</button>

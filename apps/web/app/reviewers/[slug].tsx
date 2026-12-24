@@ -20,7 +20,7 @@ export default function Reviewer(){
     setTab(index);
     requestAnimationFrame(()=>document.querySelector('.rm .tabs')?.scrollIntoView({block:'start'}));
   }
-  return <Page title="Reviewer" back={()=>router.replace('/')}>
+  return <Page title="Reviewer" back={()=>router.canGoBack()?router.back():router.replace('/')}>
     <div className="box">
       <Poster src={media(r.cover)}/>
       <div className="pad">

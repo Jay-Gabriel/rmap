@@ -1,4 +1,4 @@
-import type { GeoJSONSource, Map as MapLibreMap, MapGeoJSONFeature, MapMouseEvent } from 'maplibre-gl';
+import type { GeoJSONSource, Map as MapLibreMap, MapMouseEvent } from 'maplibre-gl';
 import landmarksData from './landmarks.json';
 
 export const styleURL = './rmap/style.json';
@@ -49,10 +49,8 @@ const BASE_ASSETS = [
   'fields',
   'rice',
   'orchard',
-  'garden',
   'forest',
   'pine',
-  'bush',
   'palm',
   'home',
   'town',
@@ -60,29 +58,11 @@ const BASE_ASSETS = [
   'school',
   'boat',
   'lotus',
-  'beach',
   'pagoda',
 ];
 
 const PREFIX = 'rmap-vn-';
 const IMAGE_CACHE = new Map<string, HTMLImageElement>();
-
-const POI_ICONS: Record<string, string> = {
-  school: 'school',
-  college: 'school',
-  university: 'school',
-  marketplace: 'market',
-  market: 'market',
-  museum: 'building',
-  theatre: 'building',
-  library: 'building',
-  town_hall: 'building',
-  art_gallery: 'building',
-};
-
-function hashCoords(x: number, y: number): number {
-  return (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0;
-}
 
 function toCollection(features: FeaturePoint[]) {
   return { type: 'FeatureCollection' as const, features };
@@ -100,42 +80,6 @@ function makePoint(
     geometry: { type: 'Point', coordinates },
     properties: { img: PREFIX + img, priority, title, description },
   };
-}
-
-function pickTerrainAsset(features: MapGeoJSONFeature[], seed: number, zoom: number): string | null {
-  const tags: string[] = [];
-  for (const f of features) {
-    const props = f.properties as Record<string, unknown> | undefined;
-    if (typeof props?.class === 'string') tags.push(props.class);
-    if (typeof props?.subclass === 'string') tags.push(props.subclass);
-  }
-  const anyTag = (...list: string[]) => list.some((t) => tags.includes(t));
-  const hasLayer = (name: string) => features.some((f) => f.sourceLayer === name);
-
-  if (hasLayer('transportation') || hasLayer('waterway')) return null;
-  if (hasLayer('water')) {
-    return seed % 13 === 0 ? (anyTag('lake', 'pond') ? 'lotus' : 'boat') : null;
-  }
-  if (anyTag('beach', 'sand')) {
-    return seed % 3 === 0 ? 'palm' : 'beach';
-  }
-  if (anyTag('orchard', 'vineyard')) return 'orchard';
-  if (anyTag('farmland', 'farm', 'farmyard', 'agriculture', 'crop', 'allotments')) {
-    return ['fields', 'rice', 'garden'][seed % 3];
-  }
-  if (anyTag('wood', 'forest')) {
-    return ['forest', 'pine', 'tree', 'forest'][seed % 4];
-  }
-  if (anyTag('scrub', 'heath', 'grass', 'grassland', 'meadow', 'park', 'recreation_ground', 'garden') || hasLayer('park')) {
-    return ['tree', 'bush', 'blossom', 'tree', 'pine'][seed % 5];
-  }
-  if (zoom < 10.5 || zoom >= 18) return null;
-  const urbanMod = zoom < 12 ? 5 : 3;
-  if (anyTag('industrial')) return seed % urbanMod === 0 ? 'factory' : null;
-  if (hasLayer('building') || anyTag('residential', 'commercial', 'retail')) {
-    return seed % urbanMod === 0 ? (anyTag('commercial', 'retail') ? 'town' : 'home') : null;
-  }
-  return null;
 }
 
 async function loadAssetImage(key: string): Promise<HTMLImageElement | null> {
@@ -156,7 +100,7 @@ async function loadAssetImage(key: string): Promise<HTMLImageElement | null> {
 
 export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Promise<RMapController | undefined> {
   if (!map.getSource('osm')) return undefined;
-  if (map.getSource(PREFIX + 'art')) return undefined;
+  if (map.getSource(PREFIX + 'places')) return undefined;
 
   const marks = options.landmarks ?? (landmarksData as LandmarkRecord[]);
   const keys = Array.from(new Set([...BASE_ASSETS, ...marks.map((m) => m.asset)]));
@@ -177,39 +121,7 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
     }
   }
 
-  const probeSourceLayers = ['landuse', 'landcover', 'park', 'water', 'building', 'transportation', 'waterway'];
-  const probes: string[] = [];
-  for (const srcLayer of probeSourceLayers) {
-    const isLine = srcLayer === 'transportation' || srcLayer === 'waterway';
-    const layerId = PREFIX + 'check-' + srcLayer;
-    map.addLayer(
-      isLine
-        ? {
-            id: layerId,
-            type: 'line',
-            source: 'osm',
-            'source-layer': srcLayer,
-            paint: { 'line-opacity': 0, 'line-width': 10 },
-          }
-        : {
-            id: layerId,
-            type: 'fill',
-            source: 'osm',
-            'source-layer': srcLayer,
-            paint: { 'fill-opacity': 0 },
-          },
-    );
-    addedLayers.push(layerId);
-    probes.push(layerId);
-  }
-
   const beforeArt = options.beforeId || map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
-
-  for (const name of ['art', 'places', 'poi', 'cat']) {
-    const srcId = PREFIX + name;
-    map.addSource(srcId, { type: 'geojson', data: toCollection([]) });
-    addedSources.push(srcId);
-  }
 
   const enabled = {
     trees: options.trees ?? true,
@@ -217,49 +129,281 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
     kitty: options.kitty ?? true,
   };
 
+  const treeLayers = [
+    PREFIX + 'nature-landcover',
+    PREFIX + 'nature-park',
+    PREFIX + 'nature-landuse',
+    PREFIX + 'water-art',
+    PREFIX + 'buildings-art',
+  ];
+
+  const landLayers = [PREFIX + 'poi', PREFIX + 'places'];
+
+  const treeVisibility = enabled.trees ? 'visible' : 'none';
+  const landVisibility = enabled.land ? 'visible' : 'none';
+
   map.addLayer(
     {
-      id: PREFIX + 'art',
+      id: PREFIX + 'nature-landcover',
       type: 'symbol',
-      source: PREFIX + 'art',
-      minzoom: 9,
+      source: 'osm',
+      'source-layer': 'landcover',
+      minzoom: 8,
+      filter: ['in', ['get', 'class'], ['literal', ['wood', 'forest', 'grass', 'grassland', 'farmland', 'sand']]],
       layout: {
-        'icon-image': ['get', 'img'],
+        visibility: treeVisibility,
+        'icon-image': [
+          'match',
+          ['get', 'class'],
+          ['wood', 'forest'],
+          PREFIX + 'forest',
+          'farmland',
+          PREFIX + 'rice',
+          'sand',
+          PREFIX + 'palm',
+          PREFIX + 'tree',
+        ],
         'icon-anchor': 'bottom',
-        'icon-padding': 6,
-        'symbol-sort-key': ['get', 'priority'],
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.34, 14, 0.56, 17, 0.68, 18.5, 0.38],
+        'icon-padding': 16,
+        'icon-allow-overlap': false,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 8, 0.28, 12, 0.44, 15, 0.56, 18.5, 0.36],
       },
       paint: {
-        'icon-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0.85, 17, 1, 18.5, 0.45],
+        'icon-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0.78, 13, 0.94, 18.5, 0.45],
       },
     },
     beforeArt,
   );
-  addedLayers.push(PREFIX + 'art');
+  addedLayers.push(PREFIX + 'nature-landcover');
+
+  map.addLayer(
+    {
+      id: PREFIX + 'nature-park',
+      type: 'symbol',
+      source: 'osm',
+      'source-layer': 'park',
+      minzoom: 9,
+      layout: {
+        visibility: treeVisibility,
+        'icon-image': [
+          'case',
+          ['==', ['%', ['length', ['coalesce', ['get', 'name'], '']], 2], 0],
+          PREFIX + 'tree',
+          PREFIX + 'blossom',
+        ],
+        'icon-anchor': 'bottom',
+        'icon-padding': 14,
+        'icon-allow-overlap': false,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.3, 13, 0.48, 16, 0.6, 18.5, 0.38],
+      },
+      paint: {
+        'icon-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0.82, 14, 0.96, 18.5, 0.45],
+      },
+    },
+    beforeArt,
+  );
+  addedLayers.push(PREFIX + 'nature-park');
+
+  map.addLayer(
+    {
+      id: PREFIX + 'nature-landuse',
+      type: 'symbol',
+      source: 'osm',
+      'source-layer': 'landuse',
+      minzoom: 9,
+      filter: [
+        'in',
+        ['get', 'class'],
+        [
+          'literal',
+          [
+            'orchard',
+            'vineyard',
+            'farmland',
+            'farm',
+            'agriculture',
+            'allotments',
+            'park',
+            'garden',
+            'recreation_ground',
+            'village_green',
+            'forest',
+            'wood',
+            'residential',
+            'commercial',
+            'retail',
+            'industrial',
+          ],
+        ],
+      ],
+      layout: {
+        visibility: treeVisibility,
+        'icon-image': [
+          'match',
+          ['get', 'class'],
+          ['orchard', 'vineyard'],
+          PREFIX + 'orchard',
+          ['farmland', 'farm', 'agriculture', 'allotments'],
+          PREFIX + 'fields',
+          ['park', 'garden', 'recreation_ground', 'village_green'],
+          PREFIX + 'blossom',
+          ['forest', 'wood'],
+          PREFIX + 'pine',
+          'industrial',
+          PREFIX + 'factory',
+          ['commercial', 'retail'],
+          PREFIX + 'town',
+          PREFIX + 'home',
+        ],
+        'icon-anchor': 'bottom',
+        'icon-padding': 20,
+        'icon-allow-overlap': false,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.28, 13, 0.46, 16, 0.56, 18.5, 0.36],
+      },
+      paint: {
+        'icon-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0.8, 14, 0.92, 18.5, 0.45],
+      },
+    },
+    beforeArt,
+  );
+  addedLayers.push(PREFIX + 'nature-landuse');
+
+  map.addLayer(
+    {
+      id: PREFIX + 'water-art',
+      type: 'symbol',
+      source: 'osm',
+      'source-layer': 'water',
+      minzoom: 11,
+      filter: ['in', ['get', 'class'], ['literal', ['river', 'lake', 'pond']]],
+      layout: {
+        visibility: treeVisibility,
+        'icon-image': ['match', ['get', 'class'], ['lake', 'pond'], PREFIX + 'lotus', PREFIX + 'boat'],
+        'icon-anchor': 'center',
+        'icon-padding': 60,
+        'icon-allow-overlap': false,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.28, 14, 0.42, 17, 0.52],
+      },
+      paint: {
+        'icon-opacity': 0.88,
+      },
+    },
+    beforeArt,
+  );
+  addedLayers.push(PREFIX + 'water-art');
+
+  map.addLayer(
+    {
+      id: PREFIX + 'buildings-art',
+      type: 'symbol',
+      source: 'osm',
+      'source-layer': 'building',
+      minzoom: 13.5,
+      maxzoom: 18.5,
+      layout: {
+        visibility: treeVisibility,
+        'icon-image': PREFIX + 'home',
+        'icon-anchor': 'bottom',
+        'icon-padding': 44,
+        'icon-allow-overlap': false,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 13.5, 0.34, 16, 0.46, 18.5, 0.3],
+      },
+      paint: {
+        'icon-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0.72, 15.5, 0.84, 18.5, 0.35],
+      },
+    },
+    beforeArt,
+  );
+  addedLayers.push(PREFIX + 'buildings-art');
 
   map.addLayer(
     {
       id: PREFIX + 'poi',
       type: 'symbol',
-      source: PREFIX + 'poi',
+      source: 'osm',
+      'source-layer': 'poi',
       minzoom: 12,
+      filter: [
+        'all',
+        ['any', ['has', 'name:vi'], ['has', 'name']],
+        [
+          'any',
+          [
+            'in',
+            ['get', 'class'],
+            [
+              'literal',
+              [
+                'school',
+                'college',
+                'university',
+                'marketplace',
+                'market',
+                'museum',
+                'theatre',
+                'library',
+                'town_hall',
+                'art_gallery',
+                'place_of_worship',
+              ],
+            ],
+          ],
+          [
+            'in',
+            ['get', 'subclass'],
+            [
+              'literal',
+              [
+                'buddhist',
+                'school',
+                'college',
+                'university',
+                'marketplace',
+                'market',
+                'museum',
+                'theatre',
+                'library',
+                'town_hall',
+                'art_gallery',
+              ],
+            ],
+          ],
+        ],
+      ],
       layout: {
-        'icon-image': ['get', 'img'],
+        visibility: landVisibility,
+        'icon-image': [
+          'case',
+          ['any', ['==', ['get', 'subclass'], 'buddhist'], ['==', ['get', 'class'], 'place_of_worship']],
+          PREFIX + 'pagoda',
+          [
+            'any',
+            ['in', ['get', 'class'], ['literal', ['marketplace', 'market']]],
+            ['in', ['get', 'subclass'], ['literal', ['marketplace', 'market']]],
+          ],
+          PREFIX + 'market',
+          [
+            'any',
+            ['in', ['get', 'class'], ['literal', ['school', 'college', 'university']]],
+            ['in', ['get', 'subclass'], ['literal', ['school', 'college', 'university']]],
+          ],
+          PREFIX + 'school',
+          PREFIX + 'building',
+        ],
         'icon-anchor': 'bottom',
-        'icon-padding': 18,
+        'icon-padding': 36,
         'icon-allow-overlap': false,
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.28, 14.5, 0.36, 17, 0.44],
-        'text-field': ['get', 'title'],
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.26, 14.5, 0.34, 17, 0.42],
+        'text-field': ['coalesce', ['get', 'name:vi'], ['get', 'name'], ''],
         'text-font': ['Noto Sans Regular'],
         'text-size': 11,
         'text-anchor': 'top',
         'text-max-width': 10,
-        'text-padding': 8,
+        'text-padding': 10,
         'text-optional': true,
       },
       paint: {
-        'icon-opacity': 0.82,
+        'icon-opacity': 0.8,
         'text-color': '#6E5040',
         'text-halo-color': '#FFF9F1',
         'text-halo-width': 2,
@@ -269,6 +413,10 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
   );
   addedLayers.push(PREFIX + 'poi');
 
+  const landmarkFeatures = marks.map((m) => makePoint([m.lng, m.lat], m.asset, 0, m.name, m.description));
+  map.addSource(PREFIX + 'places', { type: 'geojson', data: toCollection(landmarkFeatures) });
+  addedSources.push(PREFIX + 'places');
+
   map.addLayer(
     {
       id: PREFIX + 'places',
@@ -276,6 +424,7 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
       source: PREFIX + 'places',
       minzoom: 10.5,
       layout: {
+        visibility: landVisibility,
         'icon-image': ['get', 'img'],
         'icon-anchor': 'bottom',
         'icon-padding': 6,
@@ -302,6 +451,9 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
   );
   addedLayers.push(PREFIX + 'places');
 
+  map.addSource(PREFIX + 'cat', { type: 'geojson', data: toCollection([]) });
+  addedSources.push(PREFIX + 'cat');
+
   map.addLayer(
     {
       id: PREFIX + 'cat',
@@ -319,13 +471,8 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
   );
   addedLayers.push(PREFIX + 'cat');
 
-  let placeCoords: [number, number][] = options.placeCoords ?? [];
   let cat: [number, number] = options.cat ?? [map.getCenter().lng, map.getCenter().lat];
-  let lastZoomBand = -1;
   let disposed = false;
-  const cachedArt = new Map<string, FeaturePoint>();
-  const cachedLandmarks = new Map<string, FeaturePoint>();
-  const cachedPois = new Map<string, FeaturePoint>();
 
   function setCat(coords: [number, number]) {
     cat = coords;
@@ -345,134 +492,20 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
     );
   }
 
-  function refresh() {
-    if (disposed || map.isMoving() || !map.getSource(PREFIX + 'art')) return;
-    const zoom = map.getZoom();
-    const zoomBand = Math.floor(zoom);
-    const width = map.getContainer().clientWidth;
-    const height = map.getContainer().clientHeight;
-    const bounds = map.getBounds();
-
-    if (zoomBand !== lastZoomBand) {
-      lastZoomBand = zoomBand;
-      cachedArt.clear();
-    }
-
-    let landmarksChanged = false;
-    let poisChanged = false;
-    let artChanged = false;
-
-    if (enabled.land && zoom >= 10.5) {
-      for (const m of marks) {
-        const key = `lm:${m.asset}`;
-        if (!cachedLandmarks.has(key)) {
-          cachedLandmarks.set(key, makePoint([m.lng, m.lat], m.asset, 0, m.name, m.description));
-          landmarksChanged = true;
-        }
-      }
-
-      if (zoom >= 12) {
-        let addedNow = 0;
-        for (const f of map.querySourceFeatures('osm', { sourceLayer: 'poi' })) {
-          if (f.geometry.type !== 'Point') continue;
-          const p = f.geometry.coordinates as [number, number];
-          const props = f.properties as Record<string, unknown> | undefined;
-          const name = String(props?.['name:vi'] ?? props?.name ?? '').trim();
-          const cls = String(props?.class ?? '');
-          const sub = String(props?.subclass ?? '');
-          const assetKey =
-            sub === 'buddhist' || cls === 'place_of_worship'
-              ? 'pagoda'
-              : POI_ICONS[cls] || POI_ICONS[sub];
-          if (!assetKey || !name) continue;
-          const dedup = `poi:${name}:${p[0].toFixed(3)}:${p[1].toFixed(3)}`;
-          if (cachedPois.has(dedup)) continue;
-          if (marks.some((m) => Math.hypot(m.lng - p[0], m.lat - p[1]) < 0.0022)) continue;
-          if (placeCoords.some(([px, py]) => Math.hypot(px - p[0], py - p[1]) < 0.0014)) continue;
-          if (cachedPois.size >= 80) {
-            const oldest = cachedPois.keys().next().value;
-            if (oldest) cachedPois.delete(oldest);
-          }
-          cachedPois.set(
-            dedup,
-            makePoint(p, assetKey, 5, name, 'Địa điểm nổi bật trong khu vực.'),
-          );
-          poisChanged = true;
-          if (++addedNow >= 6) break;
-        }
-      }
-    }
-
-    if (enabled.trees && zoom >= 9) {
-      const padLng = (bounds.getEast() - bounds.getWest()) * 0.25;
-      const padLat = (bounds.getNorth() - bounds.getSouth()) * 0.25;
-      const n = 2 ** (zoomBand + 3);
-      const first = Math.floor(((bounds.getWest() - padLng + 180) / 360) * n);
-      const end = Math.ceil(((bounds.getEast() + padLng + 180) / 360) * n);
-      const toRow = (lat: number) =>
-        Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) * n) / 2);
-      const top = toRow(Math.min(85, bounds.getNorth() + padLat));
-      const bottom = toRow(Math.max(-85, bounds.getSouth() - padLat));
-      const budget = zoom >= 18 ? 140 : 580;
-      const step = Math.max(1, Math.ceil(Math.sqrt(((end - first + 1) * (bottom - top + 1)) / budget)));
-
-      for (let i = Math.floor(first / step) * step; i <= end; i += step) {
-        for (let j = Math.floor(top / step) * step; j <= bottom; j += step) {
-          const cellKey = `${zoomBand}:${i}:${j}`;
-          if (cachedArt.has(cellKey)) continue;
-          const seed = hashCoords(i, j);
-          const lng = ((i + 0.2 + (0.6 * (seed % 97)) / 97) * 360) / n - 180;
-          const lat =
-            (Math.atan(Math.sinh(Math.PI * (1 - (2 * (j + 0.2 + (0.6 * (seed % 71)) / 71)) / n))) * 180) /
-            Math.PI;
-
-          if (placeCoords.some(([px, py]) => Math.hypot(px - lng, py - lat) < 0.00075)) continue;
-
-          const pt = map.project([lng, lat]);
-          if (pt.x < -width * 0.2 || pt.y < -height * 0.2 || pt.x > width * 1.2 || pt.y > height * 1.2) continue;
-
-          const assetKey = pickTerrainAsset(map.queryRenderedFeatures(pt, { layers: probes }), seed, zoom);
-          if (assetKey) {
-            if (cachedArt.size >= 1400) {
-              const oldest = cachedArt.keys().next().value;
-              if (oldest) cachedArt.delete(oldest);
-            }
-            cachedArt.set(cellKey, makePoint([lng, lat], assetKey));
-            artChanged = true;
-          }
-        }
-      }
-    }
-
-    if (artChanged || !enabled.trees) {
-      (map.getSource(PREFIX + 'art') as GeoJSONSource | undefined)?.setData(
-        toCollection(enabled.trees ? Array.from(cachedArt.values()) : []),
-      );
-    }
-
-    if (landmarksChanged || !enabled.land) {
-      (map.getSource(PREFIX + 'places') as GeoJSONSource | undefined)?.setData(
-        toCollection(enabled.land ? Array.from(cachedLandmarks.values()) : []),
-      );
-    }
-
-    if (poisChanged || !enabled.land) {
-      (map.getSource(PREFIX + 'poi') as GeoJSONSource | undefined)?.setData(
-        toCollection(enabled.land ? Array.from(cachedPois.values()) : []),
-      );
-    }
-  }
-
   function handleClick(e: MapMouseEvent) {
     const feat = map.queryRenderedFeatures(e.point, { layers: [PREFIX + 'places', PREFIX + 'poi'] })[0];
     if (feat && feat.geometry.type === 'Point') {
       const props = feat.properties as Record<string, unknown> | undefined;
-      options.onPlace?.({
-        name: String(props?.title ?? ''),
-        description: String(props?.description ?? 'Địa điểm nổi bật trong khu vực.'),
-        coordinates: feat.geometry.coordinates as [number, number],
-      });
-      return;
+      const title = String(props?.title ?? props?.['name:vi'] ?? props?.name ?? '').trim();
+      const description = String(props?.description ?? 'Địa điểm nổi bật trong khu vực.');
+      if (title) {
+        options.onPlace?.({
+          name: title,
+          description,
+          coordinates: feat.geometry.coordinates as [number, number],
+        });
+        return;
+      }
     }
     if (options.followClick !== false) {
       const [lng, lat] = e.lngLat.toArray();
@@ -483,13 +516,8 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
   function destroy() {
     if (disposed) return;
     disposed = true;
-    map.off('idle', refresh);
-    map.off('moveend', refresh);
     map.off('click', handleClick);
     options.signal?.removeEventListener('abort', destroy);
-    cachedArt.clear();
-    cachedLandmarks.clear();
-    cachedPois.clear();
     if (map.getStyle()) {
       for (const layerId of [...addedLayers].reverse()) {
         if (map.getLayer(layerId)) map.removeLayer(layerId);
@@ -503,24 +531,26 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
     }
   }
 
-  map.on('idle', refresh);
-  map.on('moveend', refresh);
   map.on('click', handleClick);
   options.signal?.addEventListener('abort', destroy, { once: true });
   setCat(cat);
-  refresh();
 
   return {
     setCat,
-    setPlaceCoords(coords: [number, number][]) {
-      placeCoords = coords;
-    },
+    setPlaceCoords() {},
     setVisible(key, value) {
       enabled[key] = value;
-      if (key === 'kitty') setCat(cat);
-      else refresh();
+      if (key === 'kitty') {
+        setCat(cat);
+        return;
+      }
+      const vis = value ? 'visible' : 'none';
+      const targets = key === 'trees' ? treeLayers : landLayers;
+      for (const id of targets) {
+        if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis);
+      }
     },
-    refresh,
+    refresh() {},
     destroy,
   };
 }

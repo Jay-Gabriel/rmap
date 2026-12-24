@@ -1,8 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Crosshair, Minus, Plus } from 'lucide-react';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Crosshair, ExternalLink, Minus, Navigation, Plus, X } from 'lucide-react';
 import type { Place, SaveKind } from '../data/mockData';
 import { getReviewerCount } from '../data/mockData';
+import {
+  buildGoogleMapsDirectionsUrl,
+  fetchDrivingRoute,
+  formatRouteDistance,
+  formatRouteDuration,
+} from '../lib/routing';
 import { mountRMap, styleURL, type RMapController } from '../rmap';
 import { theme } from '../theme';
 
@@ -111,6 +117,7 @@ function buildPopupDom(
   isSaved: boolean,
   onSave: () => void,
   onDetail: () => void,
+  onRoute: () => void,
   onClose: () => void,
 ): HTMLDivElement {
   const card = document.createElement('div');
@@ -167,17 +174,30 @@ function buildPopupDom(
   right.appendChild(meta);
 
   const btnWrap = document.createElement('div');
-  btnWrap.style.marginTop = '2px';
+  btnWrap.style.cssText = 'margin-top:2px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
   const detailBtn = document.createElement('button');
   detailBtn.type = 'button';
   detailBtn.style.cssText =
-    'border:none;background:#FF6545;color:#FFFFFF;font:600 13px/1 "Be Vietnam Pro",sans-serif;padding:9px 15px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;';
+    'border:none;background:#FF6545;color:#FFFFFF;font:600 12.5px/1 "Be Vietnam Pro",sans-serif;padding:9px 13px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;';
   detailBtn.textContent = 'Xem chi tiết ›';
   detailBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     onDetail();
   });
   btnWrap.appendChild(detailBtn);
+
+  if (place.directionsEnabled) {
+    const routeBtn = document.createElement('button');
+    routeBtn.type = 'button';
+    routeBtn.style.cssText =
+      'border:1px solid #EDDFD2;background:#FFF9F1;color:#472313;font:600 12.5px/1 "Be Vietnam Pro",sans-serif;padding:8px 12px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;';
+    routeBtn.textContent = 'Chỉ đường';
+    routeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onRoute();
+    });
+    btnWrap.appendChild(routeBtn);
+  }
   right.appendChild(btnWrap);
 
   card.appendChild(right);
@@ -243,6 +263,8 @@ export function PlaceMap({
   const clusterMarkersRef = useRef<import('maplibre-gl').Marker[]>([]);
   const popupRef = useRef<import('maplibre-gl').Popup | null>(null);
   const landmarkPopupRef = useRef<import('maplibre-gl').Popup | null>(null);
+  const userMarkerRef = useRef<import('maplibre-gl').Marker | null>(null);
+  const routeAbortRef = useRef<AbortController | null>(null);
   const lastCenteredIdRef = useRef<string | null>(null);
 
   const callbacksRef = useRef({ onSelectPlace, onToggleSave, onOpenDetail });
@@ -251,6 +273,15 @@ export function PlaceMap({
   const [mapError, setMapError] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [zoomTier, setZoomTier] = useState<'near' | 'far'>('near');
+  const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
+  const [activeRoute, setActiveRoute] = useState<{
+    place: Place;
+    distanceMeters: number;
+    durationSeconds: number;
+    coordinates: [number, number][];
+  } | null>(null);
+  const [routeLoading, setRouteLoading] = useState(false);
+  const [routeError, setRouteError] = useState<string | null>(null);
   const mapLoadedRef = useRef(false);
 
   const validPlaces = useMemo(
@@ -344,8 +375,11 @@ export function PlaceMap({
     return () => {
       active = false;
       abortController.abort();
+      routeAbortRef.current?.abort();
       popupRef.current?.remove();
       landmarkPopupRef.current?.remove();
+      userMarkerRef.current?.remove();
+      userMarkerRef.current = null;
       markersMapRef.current.forEach((m) => m.remove());
       markersMapRef.current.clear();
       clusterMarkersRef.current.forEach((m) => m.remove());
@@ -468,6 +502,9 @@ export function PlaceMap({
       Boolean(saved[activePlace.id]),
       () => callbacksRef.current.onToggleSave(activePlace.id),
       () => callbacksRef.current.onOpenDetail(activePlace),
+      () => {
+        void handleRouteToPlace(activePlace);
+      },
       () => callbacksRef.current.onSelectPlace(null),
     );
 
@@ -492,6 +529,88 @@ export function PlaceMap({
 
   useEffect(() => {
     const map = mapRef.current;
+    const maplibregl = mlRef.current;
+    if (!map || !maplibregl || !mapReady) return;
+    if (!userLocation) {
+      userMarkerRef.current?.remove();
+      userMarkerRef.current = null;
+      return;
+    }
+    if (!userMarkerRef.current) {
+      const el = document.createElement('div');
+      el.style.position = 'absolute';
+      el.style.top = '0';
+      el.style.left = '0';
+      const dot = document.createElement('div');
+      dot.className = 'rmap-user-dot';
+      el.appendChild(dot);
+      const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
+        .setLngLat(userLocation)
+        .addTo(map);
+      marker.getElement().style.zIndex = '55';
+      userMarkerRef.current = marker;
+    } else {
+      userMarkerRef.current.setLngLat(userLocation);
+    }
+  }, [userLocation, mapReady]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    const applyRouteLayer = () => {
+      if (!map.isStyleLoaded()) return;
+      const sourceId = 'rmap-route';
+      const data = activeRoute
+        ? {
+            type: 'FeatureCollection' as const,
+            features: [
+              {
+                type: 'Feature' as const,
+                geometry: { type: 'LineString' as const, coordinates: activeRoute.coordinates },
+                properties: {},
+              },
+            ],
+          }
+        : { type: 'FeatureCollection' as const, features: [] };
+
+      const existing = map.getSource(sourceId) as import('maplibre-gl').GeoJSONSource | undefined;
+      if (existing) {
+        existing.setData(data);
+        return;
+      }
+      if (!activeRoute) return;
+
+      map.addSource(sourceId, { type: 'geojson', data });
+      const beforeId = map.getLayer('rmap-vn-places') ? 'rmap-vn-places' : undefined;
+      map.addLayer(
+        {
+          id: 'rmap-route-casing',
+          type: 'line',
+          source: sourceId,
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#FFFCF7', 'line-width': 10, 'line-opacity': 0.95 },
+        },
+        beforeId,
+      );
+      map.addLayer(
+        {
+          id: 'rmap-route-line',
+          type: 'line',
+          source: sourceId,
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#FF6545', 'line-width': 6, 'line-opacity': 0.96 },
+        },
+        beforeId,
+      );
+    };
+
+    if (map.isStyleLoaded()) applyRouteLayer();
+    else map.once('style.load', applyRouteLayer);
+  }, [activeRoute, mapReady]);
+
+  useEffect(() => {
+    const map = mapRef.current;
     if (!map || !mapReady || !cameraTarget) return;
     map.flyTo({
       center: [cameraTarget.lng, cameraTarget.lat],
@@ -500,31 +619,86 @@ export function PlaceMap({
     });
   }, [cameraTarget, mapReady]);
 
+  function requestUserLocation(): Promise<[number, number]> {
+    return new Promise((resolve, reject) => {
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        reject(new Error('Trình duyệt không hỗ trợ định vị GPS.'));
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude } = pos.coords;
+          if (!isValidCoord(latitude, longitude)) {
+            reject(new Error('Không đọc được tọa độ vị trí của bạn.'));
+            return;
+          }
+          const coords: [number, number] = [longitude, latitude];
+          setUserLocation(coords);
+          resolve(coords);
+        },
+        (err) => {
+          if (err.code === err.PERMISSION_DENIED) {
+            reject(new Error('Bạn chưa cấp quyền vị trí. Hãy bật GPS hoặc mở Google Maps.'));
+          } else {
+            reject(new Error('Không lấy được vị trí GPS lúc này.'));
+          }
+        },
+        { enableHighAccuracy: true, timeout: 7000, maximumAge: 30000 },
+      );
+    });
+  }
+
+  async function handleRouteToPlace(place: Place) {
+    routeAbortRef.current?.abort();
+    const controller = new AbortController();
+    routeAbortRef.current = controller;
+    setRouteError(null);
+    setRouteLoading(true);
+    try {
+      const origin = userLocation ?? (await requestUserLocation());
+      const result = await fetchDrivingRoute(origin, [place.lng, place.lat], controller.signal);
+      if (controller.signal.aborted) return;
+      setActiveRoute({ place, ...result });
+      const map = mapRef.current;
+      const maplibregl = mlRef.current;
+      if (map && maplibregl) {
+        const bounds = new maplibregl.LngLatBounds();
+        bounds.extend(origin);
+        bounds.extend([place.lng, place.lat]);
+        for (const pt of result.coordinates) bounds.extend(pt);
+        map.fitBounds(bounds, { padding: { top: 70, bottom: 130, left: 60, right: 60 }, maxZoom: 16, duration: 500 });
+      }
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      setRouteError(err instanceof Error ? err.message : 'Không thể vẽ đường đi lúc này.');
+    } finally {
+      if (!controller.signal.aborted) setRouteLoading(false);
+    }
+  }
+
+  function clearRoute() {
+    routeAbortRef.current?.abort();
+    setActiveRoute(null);
+    setRouteError(null);
+    setRouteLoading(false);
+  }
+
   function handleZoom(delta: number) {
     const map = mapRef.current;
     if (!map) return;
     map.easeTo({ zoom: map.getZoom() + delta, duration: 220 });
   }
 
-  function handleLocate() {
+  async function handleLocate() {
     const map = mapRef.current;
     if (!map) return;
-    if (typeof navigator !== 'undefined' && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const { latitude, longitude } = pos.coords;
-          if (isValidCoord(latitude, longitude)) {
-            map.easeTo({ center: [longitude, latitude], zoom: 15, duration: 420 });
-          }
-        },
-        () => {
-          map.easeTo({ center: [106.6996, 10.7775], zoom: 14.25, duration: 360 });
-        },
-        { timeout: 5000 },
-      );
-      return;
+    setRouteError(null);
+    try {
+      const coords = await requestUserLocation();
+      map.easeTo({ center: coords, zoom: 15.2, duration: 420 });
+    } catch (err) {
+      setRouteError(err instanceof Error ? err.message : 'Không lấy được vị trí của bạn.');
     }
-    map.easeTo({ center: [106.6996, 10.7775], zoom: 14.25, duration: 360 });
   }
 
   if (mapError) {
@@ -541,9 +715,54 @@ export function PlaceMap({
   return (
     <View style={styles.wrapper}>
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+
+      {(routeLoading || routeError || activeRoute) && (
+        <View style={styles.routeBanner}>
+          <View style={styles.routeInfo}>
+            <Navigation size={16} color={theme.primary} strokeWidth={2.2} />
+            {routeLoading ? (
+              <Text style={styles.routeTitle}>Đang tìm đường đi ngắn nhất...</Text>
+            ) : routeError ? (
+              <Text style={styles.routeErrorText} numberOfLines={2}>{routeError}</Text>
+            ) : activeRoute ? (
+              <View style={styles.routeTextWrap}>
+                <Text style={styles.routeTitle} numberOfLines={1}>
+                  Đến {activeRoute.place.name}
+                </Text>
+                <Text style={styles.routeMeta}>
+                  {formatRouteDistance(activeRoute.distanceMeters)} · {formatRouteDuration(activeRoute.durationSeconds)}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          <View style={styles.routeActions}>
+            {activeRoute && (
+              <Pressable
+                style={styles.gmapsBtn}
+                onPress={() => {
+                  void Linking.openURL(buildGoogleMapsDirectionsUrl(activeRoute.place.lat, activeRoute.place.lng));
+                }}
+              >
+                <Text style={styles.gmapsBtnText}>Google Maps</Text>
+                <ExternalLink size={13} color="#FFFFFF" strokeWidth={2.2} />
+              </Pressable>
+            )}
+            <Pressable style={styles.routeCloseBtn} onPress={clearRoute} accessibilityLabel="Đóng chỉ đường">
+              <X size={16} color={theme.textSecondary} />
+            </Pressable>
+          </View>
+        </View>
+      )}
+
       <View style={styles.controlsCol}>
-        <Pressable style={styles.ctrlBtn} onPress={handleLocate} accessibilityLabel="Vị trí của tôi">
-          <Crosshair size={18} color={theme.textPrimary} strokeWidth={2} />
+        <Pressable
+          style={[styles.ctrlBtn, userLocation && styles.ctrlBtnActive]}
+          onPress={() => {
+            void handleLocate();
+          }}
+          accessibilityLabel="Vị trí của tôi"
+        >
+          <Crosshair size={18} color={userLocation ? '#2563EB' : theme.textPrimary} strokeWidth={2} />
         </Pressable>
         <View style={styles.zoomGroup}>
           <Pressable style={styles.zoomBtn} onPress={() => handleZoom(1)} accessibilityLabel="Phóng to">
@@ -563,6 +782,46 @@ const styles = StyleSheet.create({
   wrapper: { flex: 1, position: 'relative', overflow: 'hidden', backgroundColor: theme.mapLand },
   controlsCol: { position: 'absolute', right: 20, bottom: 38, gap: 10, zIndex: 70 },
   ctrlBtn: { width: 42, height: 42, borderRadius: 999, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, alignItems: 'center', justifyContent: 'center', shadowColor: '#5B3014', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
+  ctrlBtnActive: { borderColor: '#93C5FD', backgroundColor: '#EFF6FF' },
+  routeBanner: {
+    position: 'absolute',
+    left: 20,
+    right: 76,
+    bottom: 24,
+    maxWidth: 520,
+    backgroundColor: theme.surface,
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderRadius: 20,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    zIndex: 80,
+    shadowColor: '#5B3014',
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+  },
+  routeInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0 },
+  routeTextWrap: { flex: 1, minWidth: 0 },
+  routeTitle: { fontSize: 13.5, fontWeight: '700', color: theme.textPrimary },
+  routeMeta: { fontSize: 12.5, fontWeight: '500', color: theme.textSecondary, marginTop: 2 },
+  routeErrorText: { flex: 1, fontSize: 13, fontWeight: '500', color: '#B45309' },
+  routeActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  gmapsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: theme.primary,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  gmapsBtnText: { fontSize: 12.5, fontWeight: '600', color: '#FFFFFF' },
+  routeCloseBtn: { padding: 6, borderRadius: 999 },
   zoomGroup: { backgroundColor: theme.surface, borderRadius: 22, borderWidth: 1, borderColor: theme.border, overflow: 'hidden', shadowColor: '#5B3014', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
   zoomBtn: { width: 42, height: 40, alignItems: 'center', justifyContent: 'center' },
   zoomDivider: { height: 1, backgroundColor: theme.border, marginHorizontal: 8 },

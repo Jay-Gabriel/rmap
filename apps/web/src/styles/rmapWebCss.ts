@@ -192,6 +192,28 @@ export function injectRmapGlobalStyles() {
         transform: translateY(-3px);
       }
 
+      .rmap-user-dot {
+        position: relative;
+        width: 18px;
+        height: 18px;
+        border-radius: 999px;
+        background: #2563EB;
+        border: 3px solid #FFFFFF;
+        box-shadow: 0 2px 10px rgba(37, 99, 235, 0.45);
+      }
+      .rmap-user-dot::after {
+        content: '';
+        position: absolute;
+        inset: -8px;
+        border-radius: 999px;
+        background: rgba(37, 99, 235, 0.24);
+        animation: rmap-user-pulse 2s ease-out infinite;
+      }
+      @keyframes rmap-user-pulse {
+        0% { transform: scale(0.75); opacity: 0.9; }
+        100% { transform: scale(1.9); opacity: 0; }
+      }
+
       .maplibregl-map {
         position: relative;
         overflow: hidden;

@@ -19,7 +19,7 @@ import { OnekoCat } from '../src/components/OnekoCat.web';
 import { PlaceDetailModal } from '../src/components/PlaceDetailModal';
 import { PlaceMap, type MapCameraTarget } from '../src/components/PlaceMap.web';
 import {
-  formatDistance,
+
   formatPriceRange,
   getReviewerCount,
   normalizeVietnamese,
@@ -28,7 +28,7 @@ import {
   type SaveKind,
 } from '../src/data/mockData';
 import { VIETNAM_REGIONS } from '../src/data/vietnamProvinces';
-import { useRMapStore } from '../src/lib/rmapStore';
+import { api, useRMapStore } from '../src/lib/rmapStore';
 import { loadSavedPlaces, persistSavedPlaces } from '../src/lib/savedPlaces';
 import { injectRmapGlobalStyles } from '../src/styles/rmapWebCss';
 import { theme } from '../src/theme';
@@ -49,6 +49,8 @@ const COLLECTION_ICONS: Record<CollectionIconKey, number> = {
   pho: require('../assets/food/pho.png'),
 };
 
+let previous: {url:string;query:string;area:string;priceFilter:PriceFilter;onlyAc:boolean;onlyOpen:boolean;
+  selectedId:string|null;camera:MapCameraTarget|null;mobileTab:MobileTab;navTab:NavTab;reviewer:string|null;collection:string|null}|undefined;
 export default function HomeScreen() {
   const params = useLocalSearchParams<{
     reviewer?: string | string[];
@@ -61,11 +63,24 @@ export default function HomeScreen() {
   const placeParam = Array.isArray(params.place) ? params.place[0] : params.place;
   const tabParam = Array.isArray(params.tab) ? params.tab[0] : params.tab;
 
-  const { places, reviewers, getPlaceById, getReviewerBySlug } = useRMapStore();
+  const { places, error, loading, reviewers, getPlaceById, getReviewerBySlug } = useRMapStore();
   const { width } = useWindowDimensions();
   const isMobile = width < 860;
   const isTablet = width >= 860 && width < 1180;
 
+  const [restore]=useState(()=>previous?.url===location.href?previous:undefined);
+  const camera=useRef<MapCameraTarget|null>(null);
+  const [unavailable,setUnavailable]=useState(0);
+  function visit(path:string){
+    previous={url:location.href,query,area,priceFilter,onlyAc,onlyOpen,selectedId,camera:camera.current,mobileTab,navTab,reviewer:activeReviewerSlug,collection:activeCollectionId};
+    router.push(path);
+  }
+  function visitPlace(place:Place){
+    const params=new URLSearchParams();
+    if(activeReviewerSlug)params.set('reviewer',activeReviewerSlug);
+    if(activeCollectionId)params.set('collection',activeCollectionId);
+    visit('/places/'+place.id+'?'+params);
+  }
   const [navTab, setNavTab] = useState<NavTab>('explore');
   const [mobileTab, setMobileTab] = useState<MobileTab>('map');
   const [query, setQuery] = useState('');
@@ -89,13 +104,23 @@ export default function HomeScreen() {
   const [isPersistent, setIsPersistent] = useState(true);
 
   useEffect(() => {
+    previous=undefined;
     injectRmapGlobalStyles();
+    if(restore){
+      setQuery(restore.query);setArea(restore.area);setPriceFilter(restore.priceFilter);
+      setOnlyOpen(restore.onlyOpen);setOnlyAc(restore.onlyAc);setCameraTarget(restore.camera);
+      setSelectedId(restore.selectedId);
+    }
     const loaded = loadSavedPlaces();
     setSaved(loaded.data);
     setIsPersistent(loaded.persistent);
   }, []);
 
   useEffect(() => {
+    if(restore && restore.url===location.href){
+      setNavTab(restore.navTab);setMobileTab(restore.mobileTab);
+      setActiveReviewerSlug(restore.reviewer);setActiveCollectionId(restore.collection);return;
+    }
     if (tabParam === 'saved') {
       setNavTab('saved');
       setMobileTab('saved');
@@ -118,7 +143,7 @@ export default function HomeScreen() {
   }, [reviewerParam, collectionParam, tabParam]);
 
   useEffect(() => {
-    if (!placeParam) return;
+    if (!placeParam || restore) return;
     const target = getPlaceById(placeParam);
     if (!target) return;
     setSelectedId(target.id);
@@ -132,7 +157,7 @@ export default function HomeScreen() {
   );
   const activeCollection = useMemo(() => {
     if (!activeReviewer || !activeCollectionId) return undefined;
-    return activeReviewer.collections.find((c) => c.id === activeCollectionId);
+    return activeReviewer.collections.find((c) => c.id === activeCollectionId || c.slug === activeCollectionId);
   }, [activeReviewer, activeCollectionId]);
 
   const areaOptions = useMemo(() => {
@@ -181,10 +206,16 @@ export default function HomeScreen() {
   const showingSaved = isMobile ? mobileTab === 'saved' : navTab === 'saved';
   const showingCollections = !isMobile && navTab === 'collections';
 
+  useEffect(()=>{
+    if(!showingSaved)return;
+    const ids=Object.keys(saved);
+    api('/places/resolve',{ids}).then(rows=>setUnavailable(rows.filter((r:{place:Place|null})=>!r.place).length)).catch(()=>setUnavailable(-1));
+  },[showingSaved,saved]);
   const filteredPlaces = useMemo(() => {
     const normQ = normalizeVietnamese(query);
     return places.filter((p) => {
       if (showingSaved && !saved[p.id]) return false;
+      if ((activeReviewerSlug && !activeReviewer) || (activeCollectionId && !activeCollection)) return false;
       if (activeCollection) {
         if (!activeCollection.placeIds.includes(p.id)) return false;
       } else if (
@@ -204,7 +235,7 @@ export default function HomeScreen() {
       );
       return hay.includes(normQ);
     });
-  }, [places, query, area, onlyOpen, onlyAc, priceFilter, showingSaved, saved, activeReviewer, activeCollection]);
+  }, [places, query, area, onlyOpen, onlyAc, priceFilter, showingSaved, saved, activeReviewer, activeCollection,activeReviewerSlug,activeCollectionId]);
 
   const activePlace = filteredPlaces.find((p) => p.id === selectedId) ?? null;
   const savedCount = Object.keys(saved).length;
@@ -215,6 +246,7 @@ export default function HomeScreen() {
     return VIETNAM_REGIONS.filter((r) => normalizeVietnamese(r.label).includes(q));
   }, [cityQuery]);
 
+  if(error || loading)return <div style={{margin:'auto'}}>{error||'Đang tải bản đồ…'}{error&&<button onClick={()=>location.reload()}>Thử lại</button>}</div>;
   const sidebarCollectionsView = (
     <div className="rmap-scroll" style={{ flex: 1, overflowY: 'auto', paddingBottom: 24 }}>
       <View style={styles.collectionsListWrap}>
@@ -222,7 +254,7 @@ export default function HomeScreen() {
           <View key={rev.slug} style={styles.reviewerGroupCard}>
             <View style={styles.reviewerGroupHeader}>
               <View style={styles.reviewerGroupIdentity}>
-                <Image source={{ uri: rev.avatarUrl }} style={styles.reviewerGroupAvatar} />
+                <Image source={{ uri: rev.avatarUrl || "./rmap/assets/building.png" }} style={styles.reviewerGroupAvatar} />
                 <View style={styles.reviewerGroupMeta}>
                   <Text style={styles.reviewerGroupName} numberOfLines={1}>{rev.name}</Text>
                   <Text style={styles.reviewerGroupHandle} numberOfLines={1}>
@@ -232,7 +264,7 @@ export default function HomeScreen() {
               </View>
               <Pressable
                 style={styles.openReviewerBtn}
-                onPress={() => router.replace(`/reviewers/${rev.slug}`)}
+                onPress={() => visit(`/reviewers/${rev.slug}`)}
               >
                 <Text style={styles.openReviewerBtnText}>Xem trang</Text>
                 <ExternalLink size={12} color={theme.primary} strokeWidth={2.2} />
@@ -284,7 +316,7 @@ export default function HomeScreen() {
             <input
               ref={searchInputRef}
               className="rmap-search-input"
-              defaultValue=""
+              defaultValue={restore?.query??""}
               onCompositionStart={() => { searchComposingRef.current = true; }}
               onCompositionEnd={(e) => {
                 searchComposingRef.current = false;
@@ -388,7 +420,7 @@ export default function HomeScreen() {
             {activeCollection ? `${activeReviewer.name} · ${activeCollection.title}` : activeReviewer.name}
           </Text>
           <Pressable
-            onPress={() => router.replace(`/reviewers/${activeReviewer.slug}`)}
+            onPress={() => visit(`/reviewers/${activeReviewer.slug}`)}
             style={styles.chipLinkBtn}
           >
             <Text style={styles.chipLinkText}>Xem trang</Text>
@@ -414,6 +446,7 @@ export default function HomeScreen() {
         </Text>
       </View>
 
+      {showingSaved && unavailable!==0&&<Text>{unavailable<0?'Chưa cập nhật được danh sách':unavailable+' quán không còn khả dụng'}</Text>}
       {showingSaved && (
         <Text style={styles.savedNote}>
           {isPersistent ? 'Danh sách được lưu trên thiết bị này.' : 'Trình duyệt đang chặn lưu trữ, giữ tạm trong phiên.'}
@@ -455,7 +488,7 @@ export default function HomeScreen() {
                   }}
                 >
                   <img
-                    src={place.coverImageUrl}
+                    src={place.coverImageUrl||'./rmap/assets/building.png'}
                     alt={place.name}
                     loading="lazy"
                     style={{
@@ -493,7 +526,7 @@ export default function HomeScreen() {
                       </span>
                     </div>
                     <div style={{ fontSize: 13, color: theme.textSecondary, fontWeight: 500 }}>
-                      {formatPriceRange(place)} · {formatDistance(place.distanceMeters)}
+                      {formatPriceRange(place)}
                     </div>
                     <div style={{ fontSize: 12, color: theme.textSecondary }}>
                       {getReviewerCount(place)} reviewer · {place.videoCards.length} video
@@ -619,10 +652,11 @@ export default function HomeScreen() {
               selectedId={selectedId}
               saved={saved}
               isMobile={isMobile}
+              onCamera={value=>{camera.current=value}}
               cameraTarget={cameraTarget}
               onSelectPlace={setSelectedId}
               onToggleSave={toggleSave}
-              onOpenDetail={(place) => router.replace(`/places/${place.id}`)}
+              onOpenDetail={(place) => visitPlace(place)}
               onFallbackList={() => setMobileTab('list')}
             />
 
@@ -659,7 +693,7 @@ export default function HomeScreen() {
 
             {isMobile && activePlace && (
               <View style={styles.mobilePopupCard}>
-                <Image source={{ uri: activePlace.coverImageUrl }} style={styles.mobilePopupImg} />
+                <Image source={{ uri: activePlace.coverImageUrl || "./rmap/assets/building.png" }} style={styles.mobilePopupImg} />
                 <View style={styles.mobilePopupInfo}>
                   <View style={styles.mobilePopupTop}>
                     <Text style={styles.mobilePopupTitle} numberOfLines={1}>{activePlace.name}</Text>
@@ -672,7 +706,7 @@ export default function HomeScreen() {
                   </Text>
                   <Pressable
                     style={styles.mobileDetailBtn}
-                    onPress={() => router.replace(`/places/${activePlace.id}`)}
+                    onPress={() => visitPlace(activePlace)}
                   >
                     <Text style={styles.mobileDetailBtnText}>Xem chi tiết ›</Text>
                   </Pressable>
@@ -691,16 +725,16 @@ export default function HomeScreen() {
             <Image source={titleCatImg} style={styles.mobileProfileCat} resizeMode="contain" />
             <Text style={styles.mobileProfileName}>Khám phá cùng RMap</Text>
             <Text style={styles.mobileProfileSub}>Không cần đăng nhập để xem và lưu quán</Text>
-            {reviewers[0] && (
+            {reviewers.map(rev=>(
               <Pressable
-                style={styles.mobileProfileBtn}
-                onPress={() => router.replace(`/reviewers/${reviewers[0].slug}`)}
+                key={rev.slug} style={styles.mobileProfileBtn}
+                onPress={() => visit(`/reviewers/${rev.slug}`)}
               >
-                <Text style={styles.mobileDetailBtnText}>Xem bộ sưu tập {reviewers[0].name} ›</Text>
+                <Text style={styles.mobileDetailBtnText}>Xem bộ sưu tập {rev.name} ›</Text>
               </Pressable>
-            )}
+            ))}
             <AccountSwitcher variant="inline" />
-            <Text style={styles.mobileProfileHint}>Danh sách quán đã lưu và chỉnh sửa demo được lưu trên trình duyệt này.</Text>
+            <Text style={styles.mobileProfileHint}>Danh sách quán đã lưu được lưu trên trình duyệt này.</Text>
           </ScrollView>
         )}
       </View>
@@ -731,7 +765,7 @@ export default function HomeScreen() {
         onToggleSave={toggleSave}
         onOpenFullPage={(place) => {
           setDetailPlace(null);
-          router.replace(`/places/${place.id}`);
+          visitPlace(place);
         }}
       />
     </View>

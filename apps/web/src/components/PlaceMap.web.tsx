@@ -23,6 +23,7 @@ interface PlaceMapProps {
   selectedId: string | null;
   saved: Record<string, SaveKind>;
   isMobile: boolean;
+  onCamera?:(value:MapCameraTarget)=>void;
   cameraTarget?: MapCameraTarget | null;
   onSelectPlace: (id: string | null) => void;
   onToggleSave: (id: string) => void;
@@ -249,6 +250,7 @@ export function PlaceMap({
   selectedId,
   saved,
   isMobile,
+  onCamera,
   cameraTarget,
   onSelectPlace,
   onToggleSave,
@@ -324,6 +326,7 @@ export function PlaceMap({
           }
         });
 
+        map.on('moveend',()=>onCamera?.({...map.getCenter(),zoom:map.getZoom()}));
         map.on('zoomend', () => {
           setZoomTier(map.getZoom() < 11 ? 'far' : 'near');
         });

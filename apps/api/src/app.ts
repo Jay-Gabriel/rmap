@@ -1,3 +1,4 @@
+import {auth} from './auth.js';
 import {publicApi} from './catalog.js';
 import {ZodError} from 'zod';
 import cors from 'cors';
@@ -16,7 +17,7 @@ export function createApp() {
     res.setHeader('Referrer-Policy', 'no-referrer');
     next();
   });
-  app.use(cors({ origin: env.corsOrigin }));
+  app.use(cors({ origin: env.corsOrigin, credentials:true }));
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/health', async (_req, res) => {
@@ -39,6 +40,10 @@ export function createApp() {
   });
 
   app.use('/v1',publicApi);
+  app.use('/v1',(req,res,next)=>{
+    if(req.method!=='GET' && req.headers.origin!==env.corsOrigin) return void res.sendStatus(403);
+    next();
+  },auth);
   const errors: express.ErrorRequestHandler=(err,_req,res,_next)=>{
     if(err instanceof ZodError) return void res.status(400).json({error:'Kiểm tra lại '+err.issues[0].path.join('.')});
     const status=err.code==='23505'?409:err.status??500;

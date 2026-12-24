@@ -336,12 +336,13 @@ export default function HomeScreen() {
                 <View style={styles.cityMenu}>
                   <View style={styles.citySearchBox}>
                     <Search size={14} color={theme.textSecondary} />
-                    <TextInput
-                      style={styles.citySearchInput}
+                    <input
+                      autoFocus
+                      className="rmap-search-input"
                       value={cityQuery}
-                      onChangeText={setCityQuery}
+                      onChange={(e) => setCityQuery(e.target.value)}
                       placeholder="Tìm tỉnh, thành phố..."
-                      placeholderTextColor={theme.textSecondary}
+                      style={webCityInputStyle}
                     />
                     {cityQuery.length > 0 && (
                       <Pressable onPress={() => setCityQuery('')}>
@@ -508,6 +509,17 @@ const webSearchInputStyle: React.CSSProperties = {
   fontFamily: "'Be Vietnam Pro', 'Nunito Sans', sans-serif",
 };
 
+const webCityInputStyle: React.CSSProperties = {
+  flex: 1,
+  width: '100%',
+  minWidth: 0,
+  border: 'none',
+  background: 'transparent',
+  fontSize: 13,
+  color: '#472313',
+  fontFamily: "'Be Vietnam Pro', 'Nunito Sans', sans-serif",
+};
+
 const styles = StyleSheet.create({
   page: { flex: 1, height: '100dvh' as never, width: '100%', backgroundColor: theme.background, overflow: 'hidden' },
   header: { height: 72, backgroundColor: theme.background, borderBottomWidth: 1, borderBottomColor: theme.border, paddingHorizontal: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', zIndex: 40 },
@@ -524,7 +536,6 @@ const styles = StyleSheet.create({
   cityWrap: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 12 },
   cityMenu: { position: 'absolute', top: 42, right: 0, width: 240, backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderColor: theme.border, padding: 8, gap: 6, shadowColor: '#5B3014', shadowOpacity: 0.14, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, zIndex: 80 },
   citySearchBox: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: theme.background, borderWidth: 1, borderColor: theme.border, borderRadius: 12, paddingHorizontal: 10, height: 36 },
-  citySearchInput: { flex: 1, fontSize: 13, color: theme.textPrimary },
   cityList: { maxHeight: 280 },
   cityEmpty: { fontSize: 13, color: theme.textSecondary, textAlign: 'center', paddingVertical: 14 },
   cityText: { fontSize: 15, fontWeight: '600', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },

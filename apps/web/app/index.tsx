@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Bookmark, ChevronDown, Coins, List, Map, MapPin, Search, User, X } from 'lucide-react';
 import { FloatingCategoryBar } from '../src/components/FloatingCategoryBar';
@@ -46,6 +46,10 @@ export default function HomeScreen() {
   const [activeRegion, setActiveRegion] = useState(VIETNAM_REGIONS[1]);
   const [cityQuery, setCityQuery] = useState('');
   const [cameraTarget, setCameraTarget] = useState<MapCameraTarget | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const cityInputRef = useRef<HTMLInputElement | null>(null);
+  const searchComposingRef = useRef(false);
+  const cityComposingRef = useRef(false);
   const [selectedId, setSelectedId] = useState<string | null>(MOCK_PLACES[0].id);
   const [detailPlace, setDetailPlace] = useState<Place | null>(null);
   const [saved, setSaved] = useState<Record<string, SaveKind>>({});
@@ -70,6 +74,7 @@ export default function HomeScreen() {
 
   function resetFilters() {
     setQuery('');
+    if (searchInputRef.current) searchInputRef.current.value = '';
     setArea('all');
     setPriceFilter('all');
     setFoodCategory('all');
@@ -115,14 +120,28 @@ export default function HomeScreen() {
       <div className="rmap-search-wrap" style={webSearchWrapStyle}>
         <Search size={19} color={theme.textSecondary} strokeWidth={1.8} />
         <input
+          ref={searchInputRef}
           className="rmap-search-input"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          defaultValue=""
+          onCompositionStart={() => { searchComposingRef.current = true; }}
+          onCompositionEnd={(e) => {
+            searchComposingRef.current = false;
+            setQuery(e.currentTarget.value);
+          }}
+          onChange={(e) => {
+            if (!searchComposingRef.current) setQuery(e.currentTarget.value);
+          }}
           placeholder="Tìm quán, món hoặc người review"
           style={webSearchInputStyle}
         />
         {query.length > 0 && (
-          <Pressable onPress={() => setQuery('')} style={styles.clearBtn}>
+          <Pressable
+            onPress={() => {
+              setQuery('');
+              if (searchInputRef.current) searchInputRef.current.value = '';
+            }}
+            style={styles.clearBtn}
+          >
             <X size={16} color={theme.textSecondary} />
           </Pressable>
         )}
@@ -337,15 +356,28 @@ export default function HomeScreen() {
                   <View style={styles.citySearchBox}>
                     <Search size={14} color={theme.textSecondary} />
                     <input
+                      ref={cityInputRef}
                       autoFocus
                       className="rmap-search-input"
-                      value={cityQuery}
-                      onChange={(e) => setCityQuery(e.target.value)}
+                      defaultValue=""
+                      onCompositionStart={() => { cityComposingRef.current = true; }}
+                      onCompositionEnd={(e) => {
+                        cityComposingRef.current = false;
+                        setCityQuery(e.currentTarget.value);
+                      }}
+                      onChange={(e) => {
+                        if (!cityComposingRef.current) setCityQuery(e.currentTarget.value);
+                      }}
                       placeholder="Tìm tỉnh, thành phố..."
                       style={webCityInputStyle}
                     />
                     {cityQuery.length > 0 && (
-                      <Pressable onPress={() => setCityQuery('')}>
+                      <Pressable
+                        onPress={() => {
+                          setCityQuery('');
+                          if (cityInputRef.current) cityInputRef.current.value = '';
+                        }}
+                      >
                         <X size={13} color={theme.textSecondary} />
                       </Pressable>
                     )}

@@ -205,7 +205,7 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
 
   const beforeArt = options.beforeId || map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
 
-  for (const name of ['art', 'places', 'cat']) {
+  for (const name of ['art', 'places', 'poi', 'cat']) {
     const srcId = PREFIX + name;
     map.addSource(srcId, { type: 'geojson', data: toCollection([]) });
     addedSources.push(srcId);
@@ -240,6 +240,37 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
 
   map.addLayer(
     {
+      id: PREFIX + 'poi',
+      type: 'symbol',
+      source: PREFIX + 'poi',
+      minzoom: 12,
+      layout: {
+        'icon-image': ['get', 'img'],
+        'icon-anchor': 'bottom',
+        'icon-padding': 18,
+        'icon-allow-overlap': false,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.28, 14.5, 0.36, 17, 0.44],
+        'text-field': ['get', 'title'],
+        'text-font': ['Noto Sans Regular'],
+        'text-size': 11,
+        'text-anchor': 'top',
+        'text-max-width': 10,
+        'text-padding': 8,
+        'text-optional': true,
+      },
+      paint: {
+        'icon-opacity': 0.82,
+        'text-color': '#6E5040',
+        'text-halo-color': '#FFF9F1',
+        'text-halo-width': 2,
+      },
+    },
+    beforeArt,
+  );
+  addedLayers.push(PREFIX + 'poi');
+
+  map.addLayer(
+    {
       id: PREFIX + 'places',
       type: 'symbol',
       source: PREFIX + 'places',
@@ -251,26 +282,17 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
         'symbol-sort-key': ['get', 'priority'],
-        'icon-size': [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          11,
-          ['case', ['==', ['get', 'priority'], 0], 0.34, 0.48],
-          14.5,
-          ['case', ['==', ['get', 'priority'], 0], 0.48, 0.68],
-          17,
-          ['case', ['==', ['get', 'priority'], 0], 0.58, 0.8],
-        ],
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.3, 14.5, 0.42, 17, 0.52],
         'text-field': ['get', 'title'],
         'text-font': ['Noto Sans Regular'],
-        'text-size': 12,
+        'text-size': 11.5,
         'text-anchor': 'top',
         'text-max-width': 12,
         'text-padding': 5,
         'text-optional': true,
       },
       paint: {
+        'icon-opacity': 0.92,
         'text-color': '#4A2D22',
         'text-halo-color': '#FFF9F1',
         'text-halo-width': 2.2,
@@ -302,7 +324,8 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
   let lastZoomBand = -1;
   let disposed = false;
   const cachedArt = new Map<string, FeaturePoint>();
-  const cachedPlaces = new Map<string, FeaturePoint>();
+  const cachedLandmarks = new Map<string, FeaturePoint>();
+  const cachedPois = new Map<string, FeaturePoint>();
 
   function setCat(coords: [number, number]) {
     cat = coords;
@@ -335,19 +358,20 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
       cachedArt.clear();
     }
 
-    let placesChanged = false;
+    let landmarksChanged = false;
+    let poisChanged = false;
     let artChanged = false;
 
     if (enabled.land && zoom >= 10.5) {
       for (const m of marks) {
         const key = `lm:${m.asset}`;
-        if (!cachedPlaces.has(key)) {
-          cachedPlaces.set(key, makePoint([m.lng, m.lat], m.asset, 0, m.name, m.description));
-          placesChanged = true;
+        if (!cachedLandmarks.has(key)) {
+          cachedLandmarks.set(key, makePoint([m.lng, m.lat], m.asset, 0, m.name, m.description));
+          landmarksChanged = true;
         }
       }
 
-      if (zoom >= 10.5) {
+      if (zoom >= 12) {
         let addedNow = 0;
         for (const f of map.querySourceFeatures('osm', { sourceLayer: 'poi' })) {
           if (f.geometry.type !== 'Point') continue;
@@ -362,22 +386,19 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
               : POI_ICONS[cls] || POI_ICONS[sub];
           if (!assetKey || !name) continue;
           const dedup = `poi:${name}:${p[0].toFixed(3)}:${p[1].toFixed(3)}`;
-          if (cachedPlaces.has(dedup)) continue;
-          if (marks.some((m) => Math.hypot(m.lng - p[0], m.lat - p[1]) < 0.0018)) continue;
-          if (cachedPlaces.size >= 180) {
-            for (const oldKey of cachedPlaces.keys()) {
-              if (!oldKey.startsWith('lm:')) {
-                cachedPlaces.delete(oldKey);
-                break;
-              }
-            }
+          if (cachedPois.has(dedup)) continue;
+          if (marks.some((m) => Math.hypot(m.lng - p[0], m.lat - p[1]) < 0.0022)) continue;
+          if (placeCoords.some(([px, py]) => Math.hypot(px - p[0], py - p[1]) < 0.0014)) continue;
+          if (cachedPois.size >= 80) {
+            const oldest = cachedPois.keys().next().value;
+            if (oldest) cachedPois.delete(oldest);
           }
-          cachedPlaces.set(
+          cachedPois.set(
             dedup,
             makePoint(p, assetKey, 5, name, 'Địa điểm nổi bật trong khu vực.'),
           );
-          placesChanged = true;
-          if (++addedNow >= 18) break;
+          poisChanged = true;
+          if (++addedNow >= 6) break;
         }
       }
     }
@@ -429,18 +450,21 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
       );
     }
 
-    if (placesChanged || !enabled.land) {
-      const placeList = enabled.land
-        ? Array.from(cachedPlaces.values()).sort(
-            (a, b) => a.properties.priority - b.properties.priority || a.properties.title.localeCompare(b.properties.title),
-          )
-        : [];
-      (map.getSource(PREFIX + 'places') as GeoJSONSource | undefined)?.setData(toCollection(placeList));
+    if (landmarksChanged || !enabled.land) {
+      (map.getSource(PREFIX + 'places') as GeoJSONSource | undefined)?.setData(
+        toCollection(enabled.land ? Array.from(cachedLandmarks.values()) : []),
+      );
+    }
+
+    if (poisChanged || !enabled.land) {
+      (map.getSource(PREFIX + 'poi') as GeoJSONSource | undefined)?.setData(
+        toCollection(enabled.land ? Array.from(cachedPois.values()) : []),
+      );
     }
   }
 
   function handleClick(e: MapMouseEvent) {
-    const feat = map.queryRenderedFeatures(e.point, { layers: [PREFIX + 'places'] })[0];
+    const feat = map.queryRenderedFeatures(e.point, { layers: [PREFIX + 'places', PREFIX + 'poi'] })[0];
     if (feat && feat.geometry.type === 'Point') {
       const props = feat.properties as Record<string, unknown> | undefined;
       options.onPlace?.({
@@ -464,7 +488,8 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
     map.off('click', handleClick);
     options.signal?.removeEventListener('abort', destroy);
     cachedArt.clear();
-    cachedPlaces.clear();
+    cachedLandmarks.clear();
+    cachedPois.clear();
     if (map.getStyle()) {
       for (const layerId of [...addedLayers].reverse()) {
         if (map.getLayer(layerId)) map.removeLayer(layerId);

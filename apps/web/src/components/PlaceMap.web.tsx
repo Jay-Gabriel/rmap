@@ -285,42 +285,43 @@ export function PlaceMap({
           setZoomTier(map.getZoom() < 11 ? 'far' : 'near');
         });
 
-        map.once('load', async () => {
+        map.once('load', () => {
           if (!active) return;
-          const initialPlace = validPlaces[0];
-          overlayRef.current =
-            (await mountRMap(map, {
-              signal: abortController.signal,
-              followClick: false,
-              cat: initialPlace ? [initialPlace.lng, initialPlace.lat] : [106.6996, 10.776],
-              placeCoords: validPlaces.map((p) => [p.lng, p.lat]),
-              onPlace: ({ name, description, coordinates }) => {
-                callbacksRef.current.onSelectPlace(null);
-                popupRef.current?.remove();
-                popupRef.current = null;
-                landmarkPopupRef.current?.remove();
-                const screenPt = map.project(coordinates);
-                const preferRight = screenPt.x < map.getContainer().clientWidth * 0.56;
-                const dom = buildLandmarkPopupDom(name, description, () => {
-                  landmarkPopupRef.current?.remove();
-                  landmarkPopupRef.current = null;
-                });
-                const lp = new maplibregl.Popup({
-                  className: 'rmap-popup',
-                  closeButton: false,
-                  closeOnClick: true,
-                  anchor: preferRight ? 'left' : 'right',
-                  offset: preferRight ? [34, -36] : [-34, -36],
-                  maxWidth: '320px',
-                })
-                  .setLngLat(coordinates)
-                  .setDOMContent(dom)
-                  .addTo(map);
-                lp.getElement().style.zIndex = '100';
-                landmarkPopupRef.current = lp;
-              },
-            })) ?? null;
           setMapReady(true);
+          const initialPlace = validPlaces[0];
+          void mountRMap(map, {
+            signal: abortController.signal,
+            followClick: false,
+            cat: initialPlace ? [initialPlace.lng, initialPlace.lat] : [106.6996, 10.776],
+            placeCoords: validPlaces.map((p) => [p.lng, p.lat]),
+            onPlace: ({ name, description, coordinates }) => {
+              callbacksRef.current.onSelectPlace(null);
+              popupRef.current?.remove();
+              popupRef.current = null;
+              landmarkPopupRef.current?.remove();
+              const screenPt = map.project(coordinates);
+              const preferRight = screenPt.x < map.getContainer().clientWidth * 0.56;
+              const dom = buildLandmarkPopupDom(name, description, () => {
+                landmarkPopupRef.current?.remove();
+                landmarkPopupRef.current = null;
+              });
+              const lp = new maplibregl.Popup({
+                className: 'rmap-popup',
+                closeButton: false,
+                closeOnClick: true,
+                anchor: preferRight ? 'left' : 'right',
+                offset: preferRight ? [34, -36] : [-34, -36],
+                maxWidth: '320px',
+              })
+                .setLngLat(coordinates)
+                .setDOMContent(dom)
+                .addTo(map);
+              lp.getElement().style.zIndex = '100';
+              landmarkPopupRef.current = lp;
+            },
+          }).then((ctrl) => {
+            if (active) overlayRef.current = ctrl ?? null;
+          });
         });
 
         mapRef.current = map;

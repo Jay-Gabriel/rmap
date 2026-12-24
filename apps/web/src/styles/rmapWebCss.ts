@@ -88,26 +88,26 @@ export function injectRmapGlobalStyles() {
       }
       .rmap-pin-body {
         position: relative;
-        width: 56px;
-        height: 56px;
+        width: 66px;
+        height: 66px;
         border-radius: 999px;
         background: var(--surface);
-        border: 4px solid #FFFFFF;
-        box-shadow: 0 6px 16px rgba(91, 48, 20, 0.18);
+        border: 4.5px solid #FFFFFF;
+        box-shadow: 0 8px 22px rgba(255, 101, 69, 0.3), 0 4px 12px rgba(91, 48, 20, 0.22);
         overflow: hidden;
         transition: transform 180ms ease, border-color 180ms ease;
       }
       .rmap-pin-container:hover .rmap-pin-body {
-        transform: scale(1.08);
+        transform: scale(1.1);
       }
       .rmap-pin-tail {
         width: 0;
         height: 0;
-        border-left: 8px solid transparent;
-        border-right: 8px solid transparent;
-        border-top: 11px solid #FFFFFF;
+        border-left: 9px solid transparent;
+        border-right: 9px solid transparent;
+        border-top: 12px solid #FFFFFF;
         margin-top: -2px;
-        filter: drop-shadow(0 3px 3px rgba(91, 48, 20, 0.12));
+        filter: drop-shadow(0 3px 4px rgba(91, 48, 20, 0.18));
       }
       .rmap-pin-tooltip {
         position: absolute;
@@ -133,10 +133,10 @@ export function injectRmapGlobalStyles() {
       }
 
       .rmap-pin-container.is-selected .rmap-pin-body {
-        width: 82px;
-        height: 82px;
-        border: 4px solid var(--primary);
-        box-shadow: 0 10px 24px rgba(255, 101, 69, 0.32);
+        width: 90px;
+        height: 90px;
+        border: 4.5px solid var(--primary);
+        box-shadow: 0 12px 28px rgba(255, 101, 69, 0.42);
       }
       .rmap-pin-container.is-selected .rmap-pin-tail {
         border-top-color: var(--primary);

@@ -6,7 +6,7 @@ import type {Place,VideoCard} from '../data/mockData';
 
 const background=require('../../assets/chibi/watercolor-map-bg.jpg');
 const cat=require('../../assets/chibi/cat-peek.png');
-const css=`
+export const profileCss=`
 .rm{height:100%;overflow:auto;background:#fff9f1;color:#35271f;font:15px/1.55 'Be Vietnam Pro',Arial,sans-serif;--coral:#bb4025;--line:#eedecd}
 .rm *{box-sizing:border-box}
 .rm main,.rm header>div{width:min(1100px,94%);margin:auto}
@@ -50,7 +50,6 @@ const css=`
 .rm label{display:block;min-height:44px;margin:12px 0;font-weight:600}
 .rm input[type=checkbox]{min-height:auto;width:20px;height:20px;vertical-align:middle;accent-color:#ba4225}
 .rm .stack{display:grid;gap:14px}
-.rm .manage{display:grid;grid-template-columns:230px minmax(0,1fr);gap:24px}
 .rm nav button{justify-content:flex-start;width:100%}
 .rm .compact{display:none}
 .rm .thumb{width:112px;height:86px;border-radius:14px;object-fit:cover}
@@ -62,7 +61,7 @@ const css=`
 .rm .box,.rm .card{border-radius:18px}
 .rm .poster{height:128px}
 .rm h2{font-size:18px}
-.rm .grid,.rm .manage{grid-template-columns:minmax(0,1fr)}
+.rm .grid{grid-template-columns:minmax(0,1fr)}
 .rm .clip{grid-template-columns:36px 1fr;padding:16px;gap:8px}
 .rm .clip>a{grid-column:2;justify-self:start;padding:0}
 .rm .play{width:34px;height:34px}
@@ -80,7 +79,7 @@ export function Page({title,children,action,back}:{title:string;children:React.R
     catch{set('Không sao chép được. Hãy dùng thanh địa chỉ.')}
     setTimeout(()=>set(''),3000);
   }
-  return <div className="rm"><style>{css}</style><header><div>
+  return <div className="rm"><style>{profileCss}</style><header><div>
     <button aria-label="Quay lại" onClick={back??(()=>router.canGoBack()?router.back():router.replace('/'))}><ArrowLeft size={19}/> <span className="wide">{title==='Reviewer'?'Bản đồ':'Quay lại'}</span></button>
     <div className="row"><strong className="accent">RMap</strong> · {title}</div>
     <div className="row">{action}{title!=="Quản lý"&&<button aria-label="Chia sẻ" onClick={share}><Share2 size={18}/><span className="wide">Chia sẻ</span></button>}</div>

@@ -61,6 +61,10 @@ jobs:
             (cd "$app" && npm install && npm run typecheck && npm run build)
           done
           (cd apps/api && node tests/profile.mjs)
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE rmap_profile_dev'
+          demo_url="${TEST_DATABASE_URL%/*}/rmap_profile_dev"
+          cat infra/postgres/*.sql | psql "$demo_url" -v ON_ERROR_STOP=1
+          (cd apps/api && DATABASE_URL="$demo_url" node tests/demo.mjs)
       - name: Browser and storage integration
         run: |
           mkdir -p "$E/s3/rmap"

@@ -16,6 +16,8 @@ concurrency:
 
 jobs:
   build:
+    # Keep the last working site until a public API endpoint is configured.
+    if: startsWith(vars.EXPO_PUBLIC_API_URL, 'https://')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,6 +31,7 @@ jobs:
         working-directory: apps/web
         env:
           EXPO_BASE_URL: /rmap
+          EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
         run: npx expo export --platform web
       - name: Add SPA fallback and nojekyll
         run: |

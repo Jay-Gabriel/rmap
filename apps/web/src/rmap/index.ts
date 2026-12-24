@@ -1,4 +1,4 @@
-import type { GeoJSONSource, Map as MapLibreMap, MapMouseEvent } from 'maplibre-gl';
+import type { GeoJSONSource, LayerSpecification, Map as MapLibreMap, MapMouseEvent } from 'maplibre-gl';
 import landmarksData from './landmarks.json';
 
 export const styleURL = './rmap/style.json';
@@ -142,282 +142,20 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
   const treeVisibility = enabled.trees ? 'visible' : 'none';
   const landVisibility = enabled.land ? 'visible' : 'none';
 
-  map.addLayer(
-    {
-      id: PREFIX + 'nature-landcover',
-      type: 'symbol',
-      source: 'osm',
-      'source-layer': 'landcover',
-      minzoom: 8,
-      filter: ['in', ['get', 'class'], ['literal', ['wood', 'forest', 'grass', 'grassland', 'farmland', 'sand']]],
-      layout: {
-        visibility: treeVisibility,
-        'icon-image': [
-          'match',
-          ['get', 'class'],
-          ['wood', 'forest'],
-          PREFIX + 'forest',
-          'farmland',
-          PREFIX + 'rice',
-          'sand',
-          PREFIX + 'palm',
-          PREFIX + 'tree',
-        ],
-        'icon-anchor': 'bottom',
-        'icon-padding': 16,
-        'icon-allow-overlap': false,
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 8, 0.28, 12, 0.44, 15, 0.56, 18.5, 0.36],
-      },
-      paint: {
-        'icon-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0.78, 13, 0.94, 18.5, 0.45],
-      },
-    },
-    beforeArt,
-  );
-  addedLayers.push(PREFIX + 'nature-landcover');
-
-  map.addLayer(
-    {
-      id: PREFIX + 'nature-park',
-      type: 'symbol',
-      source: 'osm',
-      'source-layer': 'park',
-      minzoom: 9,
-      layout: {
-        visibility: treeVisibility,
-        'icon-image': [
-          'case',
-          ['==', ['%', ['length', ['coalesce', ['get', 'name'], '']], 2], 0],
-          PREFIX + 'tree',
-          PREFIX + 'blossom',
-        ],
-        'icon-anchor': 'bottom',
-        'icon-padding': 14,
-        'icon-allow-overlap': false,
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.3, 13, 0.48, 16, 0.6, 18.5, 0.38],
-      },
-      paint: {
-        'icon-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0.82, 14, 0.96, 18.5, 0.45],
-      },
-    },
-    beforeArt,
-  );
-  addedLayers.push(PREFIX + 'nature-park');
-
-  map.addLayer(
-    {
-      id: PREFIX + 'nature-landuse',
-      type: 'symbol',
-      source: 'osm',
-      'source-layer': 'landuse',
-      minzoom: 9,
-      filter: [
-        'in',
-        ['get', 'class'],
-        [
-          'literal',
-          [
-            'orchard',
-            'vineyard',
-            'farmland',
-            'farm',
-            'agriculture',
-            'allotments',
-            'park',
-            'garden',
-            'recreation_ground',
-            'village_green',
-            'forest',
-            'wood',
-            'residential',
-            'commercial',
-            'retail',
-            'industrial',
-          ],
-        ],
-      ],
-      layout: {
-        visibility: treeVisibility,
-        'icon-image': [
-          'match',
-          ['get', 'class'],
-          ['orchard', 'vineyard'],
-          PREFIX + 'orchard',
-          ['farmland', 'farm', 'agriculture', 'allotments'],
-          PREFIX + 'fields',
-          ['park', 'garden', 'recreation_ground', 'village_green'],
-          PREFIX + 'blossom',
-          ['forest', 'wood'],
-          PREFIX + 'pine',
-          'industrial',
-          PREFIX + 'factory',
-          ['commercial', 'retail'],
-          PREFIX + 'town',
-          PREFIX + 'home',
-        ],
-        'icon-anchor': 'bottom',
-        'icon-padding': 20,
-        'icon-allow-overlap': false,
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.28, 13, 0.46, 16, 0.56, 18.5, 0.36],
-      },
-      paint: {
-        'icon-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0.8, 14, 0.92, 18.5, 0.45],
-      },
-    },
-    beforeArt,
-  );
-  addedLayers.push(PREFIX + 'nature-landuse');
-
-  map.addLayer(
-    {
-      id: PREFIX + 'water-art',
-      type: 'symbol',
-      source: 'osm',
-      'source-layer': 'water',
-      minzoom: 11,
-      filter: ['in', ['get', 'class'], ['literal', ['river', 'lake', 'pond']]],
-      layout: {
-        visibility: treeVisibility,
-        'icon-image': ['match', ['get', 'class'], ['lake', 'pond'], PREFIX + 'lotus', PREFIX + 'boat'],
-        'icon-anchor': 'center',
-        'icon-padding': 60,
-        'icon-allow-overlap': false,
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.28, 14, 0.42, 17, 0.52],
-      },
-      paint: {
-        'icon-opacity': 0.88,
-      },
-    },
-    beforeArt,
-  );
-  addedLayers.push(PREFIX + 'water-art');
-
-  map.addLayer(
-    {
-      id: PREFIX + 'buildings-art',
-      type: 'symbol',
-      source: 'osm',
-      'source-layer': 'building',
-      minzoom: 13.5,
-      maxzoom: 18.5,
-      layout: {
-        visibility: treeVisibility,
-        'icon-image': PREFIX + 'home',
-        'icon-anchor': 'bottom',
-        'icon-padding': 44,
-        'icon-allow-overlap': false,
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 13.5, 0.34, 16, 0.46, 18.5, 0.3],
-      },
-      paint: {
-        'icon-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0.72, 15.5, 0.84, 18.5, 0.35],
-      },
-    },
-    beforeArt,
-  );
-  addedLayers.push(PREFIX + 'buildings-art');
-
-  map.addLayer(
-    {
-      id: PREFIX + 'poi',
-      type: 'symbol',
-      source: 'osm',
-      'source-layer': 'poi',
-      minzoom: 12,
-      filter: [
-        'all',
-        ['any', ['has', 'name:vi'], ['has', 'name']],
-        [
-          'any',
-          [
-            'in',
-            ['get', 'class'],
-            [
-              'literal',
-              [
-                'school',
-                'college',
-                'university',
-                'marketplace',
-                'market',
-                'museum',
-                'theatre',
-                'library',
-                'town_hall',
-                'art_gallery',
-                'place_of_worship',
-              ],
-            ],
-          ],
-          [
-            'in',
-            ['get', 'subclass'],
-            [
-              'literal',
-              [
-                'buddhist',
-                'school',
-                'college',
-                'university',
-                'marketplace',
-                'market',
-                'museum',
-                'theatre',
-                'library',
-                'town_hall',
-                'art_gallery',
-              ],
-            ],
-          ],
-        ],
-      ],
-      layout: {
-        visibility: landVisibility,
-        'icon-image': [
-          'case',
-          ['any', ['==', ['get', 'subclass'], 'buddhist'], ['==', ['get', 'class'], 'place_of_worship']],
-          PREFIX + 'pagoda',
-          [
-            'any',
-            ['in', ['get', 'class'], ['literal', ['marketplace', 'market']]],
-            ['in', ['get', 'subclass'], ['literal', ['marketplace', 'market']]],
-          ],
-          PREFIX + 'market',
-          [
-            'any',
-            ['in', ['get', 'class'], ['literal', ['school', 'college', 'university']]],
-            ['in', ['get', 'subclass'], ['literal', ['school', 'college', 'university']]],
-          ],
-          PREFIX + 'school',
-          PREFIX + 'building',
-        ],
-        'icon-anchor': 'bottom',
-        'icon-padding': 36,
-        'icon-allow-overlap': false,
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.26, 14.5, 0.34, 17, 0.42],
-        'text-field': ['coalesce', ['get', 'name:vi'], ['get', 'name'], ''],
-        'text-font': ['Noto Sans Regular'],
-        'text-size': 11,
-        'text-anchor': 'top',
-        'text-max-width': 10,
-        'text-padding': 10,
-        'text-optional': true,
-      },
-      paint: {
-        'icon-opacity': 0.8,
-        'text-color': '#6E5040',
-        'text-halo-color': '#FFF9F1',
-        'text-halo-width': 2,
-      },
-    },
-    beforeArt,
-  );
-  addedLayers.push(PREFIX + 'poi');
+  function addSafeLayer(spec: LayerSpecification, beforeId?: string) {
+    try {
+      map.addLayer(spec, beforeId);
+      addedLayers.push(spec.id);
+    } catch {
+      return;
+    }
+  }
 
   const landmarkFeatures = marks.map((m) => makePoint([m.lng, m.lat], m.asset, 0, m.name, m.description));
   map.addSource(PREFIX + 'places', { type: 'geojson', data: toCollection(landmarkFeatures) });
   addedSources.push(PREFIX + 'places');
 
-  map.addLayer(
+  addSafeLayer(
     {
       id: PREFIX + 'places',
       type: 'symbol',
@@ -449,12 +187,11 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
     },
     options.beforeId,
   );
-  addedLayers.push(PREFIX + 'places');
 
   map.addSource(PREFIX + 'cat', { type: 'geojson', data: toCollection([]) });
   addedSources.push(PREFIX + 'cat');
 
-  map.addLayer(
+  addSafeLayer(
     {
       id: PREFIX + 'cat',
       type: 'symbol',
@@ -469,7 +206,268 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
     },
     options.beforeId,
   );
-  addedLayers.push(PREFIX + 'cat');
+
+  addSafeLayer(
+    {
+      id: PREFIX + 'nature-landcover',
+      type: 'symbol',
+      source: 'osm',
+      'source-layer': 'landcover',
+      minzoom: 8,
+      filter: ['match', ['get', 'class'], ['wood', 'forest', 'grass', 'grassland', 'farmland', 'sand'], true, false],
+      layout: {
+        visibility: treeVisibility,
+        'icon-image': [
+          'match',
+          ['get', 'class'],
+          ['wood', 'forest'],
+          PREFIX + 'forest',
+          'farmland',
+          PREFIX + 'rice',
+          'sand',
+          PREFIX + 'palm',
+          PREFIX + 'tree',
+        ],
+        'icon-anchor': 'bottom',
+        'icon-padding': 16,
+        'icon-allow-overlap': false,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 8, 0.28, 12, 0.44, 15, 0.56, 18.5, 0.36],
+      },
+      paint: {
+        'icon-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0.78, 13, 0.94, 18.5, 0.45],
+      },
+    },
+    beforeArt,
+  );
+
+  addSafeLayer(
+    {
+      id: PREFIX + 'nature-park',
+      type: 'symbol',
+      source: 'osm',
+      'source-layer': 'park',
+      minzoom: 9,
+      layout: {
+        visibility: treeVisibility,
+        'icon-image': [
+          'case',
+          ['==', ['%', ['length', ['coalesce', ['to-string', ['get', 'name']], '']], 2], 0],
+          PREFIX + 'tree',
+          PREFIX + 'blossom',
+        ],
+        'icon-anchor': 'bottom',
+        'icon-padding': 14,
+        'icon-allow-overlap': false,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.3, 13, 0.48, 16, 0.6, 18.5, 0.38],
+      },
+      paint: {
+        'icon-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0.82, 14, 0.96, 18.5, 0.45],
+      },
+    },
+    beforeArt,
+  );
+
+  addSafeLayer(
+    {
+      id: PREFIX + 'nature-landuse',
+      type: 'symbol',
+      source: 'osm',
+      'source-layer': 'landuse',
+      minzoom: 9,
+      filter: [
+        'match',
+        ['get', 'class'],
+        [
+          'orchard',
+          'vineyard',
+          'farmland',
+          'farm',
+          'agriculture',
+          'allotments',
+          'park',
+          'garden',
+          'recreation_ground',
+          'village_green',
+          'forest',
+          'wood',
+          'residential',
+          'commercial',
+          'retail',
+          'industrial',
+        ],
+        true,
+        false,
+      ],
+      layout: {
+        visibility: treeVisibility,
+        'icon-image': [
+          'match',
+          ['get', 'class'],
+          ['orchard', 'vineyard'],
+          PREFIX + 'orchard',
+          ['farmland', 'farm', 'agriculture', 'allotments'],
+          PREFIX + 'fields',
+          ['park', 'garden', 'recreation_ground', 'village_green'],
+          PREFIX + 'blossom',
+          ['forest', 'wood'],
+          PREFIX + 'pine',
+          'industrial',
+          PREFIX + 'factory',
+          ['commercial', 'retail'],
+          PREFIX + 'town',
+          PREFIX + 'home',
+        ],
+        'icon-anchor': 'bottom',
+        'icon-padding': 20,
+        'icon-allow-overlap': false,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.28, 13, 0.46, 16, 0.56, 18.5, 0.36],
+      },
+      paint: {
+        'icon-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0.8, 14, 0.92, 18.5, 0.45],
+      },
+    },
+    beforeArt,
+  );
+
+  addSafeLayer(
+    {
+      id: PREFIX + 'water-art',
+      type: 'symbol',
+      source: 'osm',
+      'source-layer': 'water',
+      minzoom: 11,
+      filter: ['match', ['get', 'class'], ['river', 'lake', 'pond'], true, false],
+      layout: {
+        visibility: treeVisibility,
+        'icon-image': ['match', ['get', 'class'], ['lake', 'pond'], PREFIX + 'lotus', PREFIX + 'boat'],
+        'icon-anchor': 'center',
+        'icon-padding': 60,
+        'icon-allow-overlap': false,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.28, 14, 0.42, 17, 0.52],
+      },
+      paint: {
+        'icon-opacity': 0.88,
+      },
+    },
+    beforeArt,
+  );
+
+  addSafeLayer(
+    {
+      id: PREFIX + 'buildings-art',
+      type: 'symbol',
+      source: 'osm',
+      'source-layer': 'building',
+      minzoom: 13.5,
+      maxzoom: 18.5,
+      layout: {
+        visibility: treeVisibility,
+        'icon-image': PREFIX + 'home',
+        'icon-anchor': 'bottom',
+        'icon-padding': 44,
+        'icon-allow-overlap': false,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 13.5, 0.34, 16, 0.46, 18.5, 0.3],
+      },
+      paint: {
+        'icon-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0.72, 15.5, 0.84, 18.5, 0.35],
+      },
+    },
+    beforeArt,
+  );
+
+  addSafeLayer(
+    {
+      id: PREFIX + 'poi',
+      type: 'symbol',
+      source: 'osm',
+      'source-layer': 'poi',
+      minzoom: 12,
+      filter: [
+        'all',
+        ['any', ['has', 'name:vi'], ['has', 'name']],
+        [
+          'any',
+          [
+            'match',
+            ['get', 'class'],
+            [
+              'school',
+              'college',
+              'university',
+              'marketplace',
+              'market',
+              'museum',
+              'theatre',
+              'library',
+              'town_hall',
+              'art_gallery',
+              'place_of_worship',
+            ],
+            true,
+            false,
+          ],
+          [
+            'match',
+            ['get', 'subclass'],
+            [
+              'buddhist',
+              'school',
+              'college',
+              'university',
+              'marketplace',
+              'market',
+              'museum',
+              'theatre',
+              'library',
+              'town_hall',
+              'art_gallery',
+            ],
+            true,
+            false,
+          ],
+        ],
+      ],
+      layout: {
+        visibility: landVisibility,
+        'icon-image': [
+          'case',
+          ['any', ['==', ['get', 'subclass'], 'buddhist'], ['==', ['get', 'class'], 'place_of_worship']],
+          PREFIX + 'pagoda',
+          [
+            'any',
+            ['match', ['get', 'class'], ['marketplace', 'market'], true, false],
+            ['match', ['get', 'subclass'], ['marketplace', 'market'], true, false],
+          ],
+          PREFIX + 'market',
+          [
+            'any',
+            ['match', ['get', 'class'], ['school', 'college', 'university'], true, false],
+            ['match', ['get', 'subclass'], ['school', 'college', 'university'], true, false],
+          ],
+          PREFIX + 'school',
+          PREFIX + 'building',
+        ],
+        'icon-anchor': 'bottom',
+        'icon-padding': 36,
+        'icon-allow-overlap': false,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.26, 14.5, 0.34, 17, 0.42],
+        'text-field': ['coalesce', ['get', 'name:vi'], ['get', 'name'], ''],
+        'text-font': ['Noto Sans Regular'],
+        'text-size': 11,
+        'text-anchor': 'top',
+        'text-max-width': 10,
+        'text-padding': 10,
+        'text-optional': true,
+      },
+      paint: {
+        'icon-opacity': 0.8,
+        'text-color': '#6E5040',
+        'text-halo-color': '#FFF9F1',
+        'text-halo-width': 2,
+      },
+    },
+    beforeArt,
+  );
 
   let cat: [number, number] = options.cat ?? [map.getCenter().lng, map.getCenter().lat];
   let disposed = false;
@@ -493,18 +491,21 @@ export async function mountRMap(map: MapLibreMap, options: RMapOptions = {}): Pr
   }
 
   function handleClick(e: MapMouseEvent) {
-    const feat = map.queryRenderedFeatures(e.point, { layers: [PREFIX + 'places', PREFIX + 'poi'] })[0];
-    if (feat && feat.geometry.type === 'Point') {
-      const props = feat.properties as Record<string, unknown> | undefined;
-      const title = String(props?.title ?? props?.['name:vi'] ?? props?.name ?? '').trim();
-      const description = String(props?.description ?? 'Địa điểm nổi bật trong khu vực.');
-      if (title) {
-        options.onPlace?.({
-          name: title,
-          description,
-          coordinates: feat.geometry.coordinates as [number, number],
-        });
-        return;
+    const queryable = [PREFIX + 'places', PREFIX + 'poi'].filter((id) => Boolean(map.getLayer(id)));
+    if (queryable.length > 0) {
+      const feat = map.queryRenderedFeatures(e.point, { layers: queryable })[0];
+      if (feat && feat.geometry.type === 'Point') {
+        const props = feat.properties as Record<string, unknown> | undefined;
+        const title = String(props?.title ?? props?.['name:vi'] ?? props?.name ?? '').trim();
+        const description = String(props?.description ?? 'Địa điểm nổi bật trong khu vực.');
+        if (title) {
+          options.onPlace?.({
+            name: title,
+            description,
+            coordinates: feat.geometry.coordinates as [number, number],
+          });
+          return;
+        }
       }
     }
     if (options.followClick !== false) {

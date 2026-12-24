@@ -5,7 +5,7 @@ import {z} from 'zod';
 export function check(value: unknown, message='Dữ liệu không hợp lệ', status=400): asserts value {
   if (!value) throw Object.assign(new Error(message),{status,public:true});
 }
-export const uuid = z.uuid();
+export const uuid = z.guid();
 export function legacy(id:string) {
   return /^bbbbbbb[1-6]$/.test(id) ? id+'-bbbb-bbbb-bbbb-bbbbbbbbbbb'+id[7] : id;
 }

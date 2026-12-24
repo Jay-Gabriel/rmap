@@ -1,7 +1,20 @@
 import type { GeoJSONSource, LayerSpecification, Map as MapLibreMap, MapMouseEvent } from 'maplibre-gl';
 import landmarksData from './landmarks.json';
 
-export const styleURL = './rmap/style.json';
+function getRMapBasePath(): string {
+  if (typeof window === 'undefined') return '/rmap';
+  const pathname = window.location.pathname || '/';
+  if (pathname === '/rmap' || pathname.startsWith('/rmap/')) {
+    return '/rmap/rmap';
+  }
+  return '/rmap';
+}
+
+export function getStyleURL(): string {
+  return `${getRMapBasePath()}/style.json`;
+}
+
+export const styleURL = '/rmap/style.json';
 
 export interface LandmarkRecord {
   lng: number;
@@ -89,7 +102,7 @@ async function loadAssetImage(key: string): Promise<HTMLImageElement | null> {
   try {
     const img = new Image();
     img.decoding = 'async';
-    img.src = `./rmap/assets/${key}.png`;
+    img.src = `${getRMapBasePath()}/assets/${key}.png`;
     await img.decode();
     IMAGE_CACHE.set(key, img);
     return img;

@@ -1,6 +1,25 @@
 export type AmenityState = 'yes' | 'no' | 'unknown';
 export type SaveKind = 'liked' | 'interested';
 export type FoodCategory = 'all' | 'cafe' | 'food' | 'dessert' | 'late_night';
+export type CollectionIconKey = 'coffee' | 'iced-coffee' | 'noodles' | 'cake' | 'pho';
+
+export interface ReviewerCollection {
+  id: string;
+  title: string;
+  coverImageUrl: string;
+  iconKey: CollectionIconKey;
+  placeIds: string[];
+}
+
+export interface ReviewerProfile {
+  slug: string;
+  name: string;
+  handle: string;
+  city: string;
+  avatarUrl: string;
+  featuredPlaceId: string;
+  collections: ReviewerCollection[];
+}
 
 export interface VideoCard {
   id: string;
@@ -183,4 +202,104 @@ export function formatPriceRange(place: Place): string {
   const minK = Math.round(place.priceMinVnd / 1000);
   const maxK = Math.round((place.priceMaxVnd ?? place.priceMinVnd) / 1000);
   return `${minK}–${maxK}k`;
+}
+
+export const MOCK_REVIEWERS: ReviewerProfile[] = [
+  {
+    slug: 'may-di-choi',
+    name: 'Mây Đi Chơi',
+    handle: '@maydichoi',
+    city: 'TP.HCM',
+    avatarUrl: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&q=80',
+    featuredPlaceId: 'bbbbbbb1',
+    collections: [
+      {
+        id: 'cafe-tron-nang',
+        title: 'Cà phê trốn nắng',
+        coverImageUrl: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=480&q=80',
+        iconKey: 'iced-coffee',
+        placeIds: ['bbbbbbb1', 'bbbbbbb5'],
+      },
+      {
+        id: 'hen-ho-ngot-ngao',
+        title: 'Hẹn hò ngọt ngào',
+        coverImageUrl: 'https://images.unsplash.com/photo-1565958011703-44f9829ba187?auto=format&fit=crop&w=480&q=80',
+        iconKey: 'cake',
+        placeIds: ['bbbbbbb2', 'bbbbbbb1'],
+      },
+      {
+        id: 'com-trua-sai-gon',
+        title: 'Cơm trưa Sài Gòn',
+        coverImageUrl: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=480&q=80',
+        iconKey: 'noodles',
+        placeIds: ['bbbbbbb3'],
+      },
+      {
+        id: 'goc-lam-viec',
+        title: 'Góc làm việc yên tĩnh',
+        coverImageUrl: 'https://images.unsplash.com/photo-1511920170033-f8396924c348?auto=format&fit=crop&w=480&q=80',
+        iconKey: 'coffee',
+        placeIds: ['bbbbbbb5', 'bbbbbbb1'],
+      },
+    ],
+  },
+  {
+    slug: 'an-ghe-qua',
+    name: 'An Ghé Qua',
+    handle: '@anghequa',
+    city: 'TP.HCM',
+    avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80',
+    featuredPlaceId: 'bbbbbbb4',
+    collections: [
+      {
+        id: 'an-khuya-sai-gon',
+        title: 'Ăn khuya Sài Gòn',
+        coverImageUrl: 'https://images.unsplash.com/photo-1559847844-5315695dadae?auto=format&fit=crop&w=480&q=80',
+        iconKey: 'noodles',
+        placeIds: ['bbbbbbb4'],
+      },
+      {
+        id: 'bua-sang-mon-nuoc',
+        title: 'Bữa sáng món nước',
+        coverImageUrl: 'https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?auto=format&fit=crop&w=480&q=80',
+        iconKey: 'pho',
+        placeIds: ['bbbbbbb6'],
+      },
+      {
+        id: 'cafe-cuoi-tuan',
+        title: 'Cà phê cuối tuần',
+        coverImageUrl: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=480&q=80',
+        iconKey: 'coffee',
+        placeIds: ['bbbbbbb1'],
+      },
+    ],
+  },
+];
+
+export function getReviewerBySlug(slug: string | null | undefined): ReviewerProfile | undefined {
+  if (!slug) return undefined;
+  return MOCK_REVIEWERS.find((r) => r.slug === slug);
+}
+
+export function getPlaceById(id: string | null | undefined): Place | undefined {
+  if (!id) return undefined;
+  return MOCK_PLACES.find((p) => p.id === id);
+}
+
+export function getPlacesByReviewer(slug: string): Place[] {
+  return MOCK_PLACES.filter((place) =>
+    place.videoCards.some((card) => card.reviewerSlug === slug),
+  );
+}
+
+export function getUniqueReviewersForPlace(place: Place): ReviewerProfile[] {
+  const seen = new Set<string>();
+  const result: ReviewerProfile[] = [];
+  for (const card of place.videoCards) {
+    if (seen.has(card.reviewerSlug)) continue;
+    seen.add(card.reviewerSlug);
+    const profile = getReviewerBySlug(card.reviewerSlug);
+    if (profile) result.push(profile);
+  }
+  return result;
 }

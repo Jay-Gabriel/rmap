@@ -9,7 +9,7 @@ import {
   formatRouteDistance,
   formatRouteDuration,
 } from '../lib/routing';
-import { mountRMap, styleURL, type RMapController } from '../rmap';
+import { getStyleURL, mountRMap, type RMapController } from '../rmap';
 import { theme } from '../theme';
 
 export interface MapCameraTarget {
@@ -302,7 +302,7 @@ export function PlaceMap({
         mlRef.current = maplibregl;
         const map = new maplibregl.Map({
           container: containerRef.current,
-          style: styleURL,
+          style: getStyleURL(),
           center: [106.6996, 10.7775],
           zoom: 14.25,
           antialias: false,
@@ -316,7 +316,12 @@ export function PlaceMap({
         });
 
         map.on('error', (e) => {
-          if (e.error && !mapLoadedRef.current) setMapError(true);
+          if (!active || mapLoadedRef.current) return;
+          const err = e.error as { name?: string; status?: number } | undefined;
+          if (!err || err.name === 'AbortError') return;
+          if (typeof err.status === 'number' && err.status >= 400) {
+            setMapError(true);
+          }
         });
 
         map.on('zoomend', () => {
@@ -325,10 +330,15 @@ export function PlaceMap({
 
         mapRef.current = map;
         setMapReady(true);
+        requestAnimationFrame(() => {
+          if (active) map.resize();
+        });
 
         const attachOverlay = () => {
           if (!active) return;
           mapLoadedRef.current = true;
+          setMapError(false);
+          map.resize();
           const initialPlace = validPlaces[0];
           void mountRMap(map, {
             signal: abortController.signal,
@@ -375,6 +385,7 @@ export function PlaceMap({
     void initMap();
     return () => {
       active = false;
+      mapLoadedRef.current = false;
       abortController.abort();
       routeAbortRef.current?.abort();
       popupRef.current?.remove();

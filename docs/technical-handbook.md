@@ -63,6 +63,12 @@ rmap/
 ### 2.6. Bài học thực tế với `react-native-web`
 - **Lỗi bộ gõ tiếng Việt IME (Telex/Unikey/IBus):** Component `<TextInput>` của `react-native-web` và `<input value={...}>` dạng controlled dễ bị lặp chữ (`"hung"` → `"hunghung"`) do trùng sự kiện composition. **Cách xử lý:** Dùng thẻ `<input defaultValue="">` uncontrolled kết hợp `ref` + `onCompositionStart` / `onCompositionEnd` cho cả ô tìm kiếm quán lẫn ô tìm 63 tỉnh thành.
 
+### 2.7. Định vị GPS & Vẽ đường đi trực tiếp bằng OSRM (`apps/web/src/lib/routing.ts`, `PlaceMap.web.tsx`)
+- **Định vị đúng chuẩn riêng tư (`Browser Geolocation API`):** Chỉ gọi `navigator.geolocation.getCurrentPosition(...)` khi người dùng chủ động bấm nút **Định vị** hoặc **Chỉ đường** (yêu cầu HTTPS). Vị trí người dùng hiển thị bằng marker chấm xanh có vòng sóng pulse (`.rmap-user-dot`), không ghi tọa độ GPS ra log.
+- **Tìm đường miễn phí với OSRM (`router.project-osrm.org`):** Gửi cặp tọa độ `[lng, lat]` của bạn và quán lên máy chủ OSRM (dữ liệu OpenStreetMap) để nhận về mảng tọa độ dọc theo đường phố thật (`GeoJSON LineString`), tổng mét (`distance`) và thời gian đi dự kiến (`duration`).
+- **Chống treo mạng & chống bấm chồng (`AbortController` + Timeout 6,5s):** Mỗi lần chọn quán mới để chỉ đường, request cũ bị hủy ngay qua `AbortController`; quá 6,5 giây tự ngắt và gợi ý mở **Google Maps URLs** để dẫn đường giọng nói.
+- **Vẽ tuyến đường bằng WebGL Line Layer:** Đổ mảng tọa độ vào 1 `GeoJSONSource` (`rmap-route`) và vẽ 2 lớp `line` chồng nhau trên GPU (`rmap-route-casing` màu trắng kem `10px` ở dưới + `rmap-route-line` màu coral `#FF6545` `6px` bo tròn ở trên, nằm dưới ghim quán ăn), sau đó gọi `map.fitBounds(...)` để tự thu phóng vừa khung cả người dùng lẫn quán.
+
 ---
 
 ## 3. Kỹ thuật Tối ưu Tốc độ & Nén ảnh

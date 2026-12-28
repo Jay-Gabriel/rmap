@@ -3,6 +3,7 @@ import {router} from 'expo-router';
 import {Image} from 'react-native';
 import {ArrowLeft,CaretRight,Play,ShareNetwork,UserCircle} from '@phosphor-icons/react';
 import {galleryCss} from './galleryCss';
+import {publicAsset} from '../lib/rmapStore';
 import type {Place,VideoCard} from '../data/mockData';
 
 const background=require('../../assets/chibi/watercolor-map-bg.jpg');
@@ -109,7 +110,7 @@ export function Clip({place,v,author=false}:{place:Place;v:VideoCard;author?:boo
   return <article className={cover?'clip with-cover':'clip'}>
     <a aria-label={'Xem TikTok · '+v.note} href={v.tiktokUrl} target="_blank" rel="noreferrer">
       {cover?<img src={cover} alt="" loading="lazy" className="photo" onError={()=>setFailed(cover)}/>:
-        <Art src={demo?undefined:place.category==='cafe'?'/pins/drink.svg':'/pins/meal.svg'} tile={demo?Number(demo[1])-1:undefined}/>}<span className="play"><Play size={18} weight="fill"/></span>
+        <Art src={demo?undefined:publicAsset(place.category==='cafe'?'/pins/drink.svg':'/pins/meal.svg')} tile={demo?Number(demo[1])-1:undefined}/>}<span className="play"><Play size={18} weight="fill"/></span>
     </a>
     <button onClick={()=>router.push(author?'/reviewers/'+v.reviewerSlug:'/places/'+place.id+'?reviewer='+v.reviewerSlug)}>
       {author?(v.reviewerName===v.reviewerSlug?'@'+v.reviewerSlug:v.reviewerName):place.name}

@@ -11,6 +11,7 @@ import {
   formatRouteDistance,
   formatRouteDuration,
 } from '../lib/routing';
+import { publicAsset } from '../lib/rmapStore';
 import { getStyleURL, mountRMap, type RMapController } from '../rmap';
 import { theme } from '../theme';
 
@@ -39,7 +40,8 @@ function isValidCoord(lat: number, lng: number): boolean {
 }
 
 function sanitizeImageUrl(url: string): string {
-  if (url.startsWith('https://') || url.startsWith('./') || url.startsWith('/')) return url;
+  if (url.startsWith('https://') || url.startsWith('./')) return url;
+  if (url.startsWith('/')) return publicAsset(url);
   return './rmap/assets/building.png';
 }
 
@@ -74,7 +76,7 @@ function buildMarkerDom(place: Place, isSelected: boolean): HTMLDivElement {
   const body = document.createElement('div');
   body.className = 'rmap-pin-body';
   const img = document.createElement('img');
-  img.src = place.category === 'cafe' ? '/pins/drink.svg' : '/pins/meal.svg';
+  img.src = publicAsset(place.category === 'cafe' ? '/pins/drink.svg' : '/pins/meal.svg');
   img.alt = place.name;
   img.loading = 'lazy';
   img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';

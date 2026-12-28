@@ -740,7 +740,7 @@ export function PlaceMap({
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
 
       {(routeLoading || routeError || activeRoute) && (
-        <View style={styles.routeBannerWrap} pointerEvents="box-none">
+        <View style={[styles.routeBannerWrap, isMobile && {top: 68}]} pointerEvents="box-none">
           <View style={[styles.routeBanner, Boolean(routeError) && styles.routeBannerError]}>
             <View style={styles.routeInfo}>
               <NavigationArrow size={16} color={routeError ? '#A15C07' : theme.primary} weight="fill" />

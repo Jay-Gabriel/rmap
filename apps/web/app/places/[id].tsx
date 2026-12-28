@@ -1,8 +1,9 @@
 import {router,useLocalSearchParams} from 'expo-router';
 import {useState} from 'react';
-import {Bookmark,Navigation,Copy,MapPin,Clock,Tag,Car,Wind,PawPrint,Baby,Map as MapIcon} from 'lucide-react';
+import {Baby,BookmarkSimple,Car,Clock,Copy,MapPin,MapTrifold,NavigationArrow,PawPrint,Tag,Wind} from '@phosphor-icons/react';
 import {api,useRMapStore} from '../../src/lib/rmapStore';
 import {loadSavedPlaces,persistSavedPlaces} from '../../src/lib/savedPlaces';
+import {DitherAvatar} from '../../src/components/DitherAvatar';
 import {Clip,Notice,Page,PlaceArt} from '../../src/components/Profile';
 
 const icons={airConditioning:Wind,carParking:Car,kidsPlayArea:Baby,petFriendly:PawPrint};
@@ -34,7 +35,7 @@ export default function Branch(){
     setMsg(persistSavedPlaces(next)?'':'Chỉ lưu tạm trên thiết bị');
   }
   const prices=[p.priceMinVnd,p.priceMaxVnd].filter(n=>n!=null).map(n=>n!.toLocaleString('vi-VN')+'đ');
-  return <Page title="Chi nhánh" action={<button onClick={save} aria-label="Lưu"><Bookmark size={18} fill={saved[p.id]?'currentColor':'none'}/>{saved[p.id]==='liked'?'Thích':saved[p.id]?'Đã lưu':'Lưu'}</button>}>
+  return <Page title="Chi nhánh" action={<button onClick={save} aria-label="Lưu"><BookmarkSimple size={18} weight={saved[p.id]?'fill':'regular'} color={saved[p.id]?'#F25433':'#575550'}/>{saved[p.id]==='liked'?'Thích':saved[p.id]?'Đã lưu':'Lưu'}</button>}>
     <div className="bento">
       <div className="lead">
         <div className="hero">
@@ -47,7 +48,7 @@ export default function Branch(){
             <div className="row faces">{authors.slice(0,4).map(slug=>{
               const r=getReviewerBySlug(slug);
               return r&&<button className="avatar" aria-label={r.name} key={slug} onClick={()=>router.push('/reviewers/'+slug)}>
-                {r.avatarUrl?<img className="photo" src={r.avatarUrl} alt=""/>:r.name[0]}</button>;
+                <DitherAvatar seed={r.slug} src={r.avatarUrl||null} size={36} alt={r.name}/></button>;
             })}</div>
             <button onClick={()=>document.getElementById('reviews')?.scrollIntoView()}>{clips.length} video từ {authors.length} reviewer</button>
           </div>
@@ -66,9 +67,9 @@ export default function Branch(){
           const Icon=icons[k];
           return <span key={k}><Icon/>{amenities[k]}<b data-value={p.amenities[k]}>{{yes:'Có',no:'Không',unknown:'Chưa rõ'}[p.amenities[k]]}</b></span>;
         })}</div>
-        <div className="row">{p.directionsEnabled?<a className="primary" target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.mapsQuery)}><Navigation size={18}/>Chỉ đường</a>:<small>Tạm ngừng chỉ đường</small>}
+        <div className="row">{p.directionsEnabled?<a className="primary" target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.mapsQuery)}><NavigationArrow size={17} weight="fill"/>Chỉ đường</a>:<small>Tạm ngừng chỉ đường</small>}
           {p.shopeefoodUrl&&<a className="outline" href={p.shopeefoodUrl} target="_blank" rel="noreferrer">ShopeeFood ↗</a>}
-          <button className="outline" onClick={()=>router.push('/?'+map)}><MapIcon size={18}/>Xem bản đồ</button>
+          <button className="outline" onClick={()=>router.push('/?'+map)}><MapTrifold size={17}/>Xem bản đồ</button>
         </div>
       </aside>
     </div>

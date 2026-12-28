@@ -70,13 +70,15 @@ export function Page({title,children,action,back}:{title:string;children:React.R
     catch{set('Không sao chép được. Hãy dùng thanh địa chỉ.')}
     setTimeout(()=>set(''),3000);
   }
+  const goBack=back??(()=>router.canGoBack()?router.back():router.replace('/'));
   const gallery=title==='Reviewer'||title==='Chi nhánh';
   return <div className={title==='Chi nhánh'?'rm gallery branch':gallery?'rm gallery':'rm'}><style>{profileCss}{gallery&&galleryCss}</style><header><div>
-    <button aria-label="Quay lại" onClick={back??(()=>router.canGoBack()?router.back():router.replace('/'))}><ArrowLeft size={19}/> {!gallery&&<span className="wide">Quay lại</span>}</button>
-    {gallery?<><button aria-label="Bản đồ RMap" onClick={()=>router.push('/')}><Image source={require('../../assets/chibi/rmap-logo.png')} resizeMode="contain" style={{width:96,height:36}}/></button>
+    <button className="back" aria-label="Quay lại" onClick={goBack}><ArrowLeft size={19}/> <span className="wide">Quay lại</span></button>
+    {gallery?<><button className="logo" aria-label="Bản đồ RMap" onClick={()=>router.push('/')}><Image source={require('../../assets/chibi/rmap-logo.png')} resizeMode="contain" style={{width:102,height:34}}/></button>
       <div className="row wide links">{['Khám phá','Bộ sưu tập','Đã lưu'].map((label,i)=><button key={label} onClick={()=>router.push(['/', '/?tab=collections','/?tab=saved'][i])}>{label}</button>)}</div>
       </>:<div className="row"><strong className="accent">RMap</strong> · {title}</div>}
-    <div className="row">{action}{title!=="Quản lý"&&<button aria-label="Chia sẻ" onClick={share}><ShareNetwork size={18}/><span className="wide">Chia sẻ</span></button>}{gallery&&<button aria-label="Quản lý" onClick={()=>router.push('/manage')}><UserCircle size={20}/></button>}</div>
+    <div className="row">
+      {action}{title!=="Quản lý"&&<button aria-label="Chia sẻ" onClick={share}><ShareNetwork size={18}/><span className="wide">Chia sẻ</span></button>}{gallery&&<button aria-label="Quản lý" onClick={()=>router.push('/manage')}><UserCircle size={20}/></button>}</div>
   </div></header><main>{children}</main>{message && <div role="status" className="toast">{message}</div>}</div>;
 }
 export function Art({src,tile}:{src?:string;tile?:number}){

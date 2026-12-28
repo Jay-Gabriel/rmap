@@ -1,10 +1,15 @@
 export const galleryCss=`
 .rm.gallery{background:#FBF8F3;color:#161615;--coral:#F25433;overflow-wrap:anywhere}
-.gallery main,.gallery header>div{width:min(1280px,94%)}
-.gallery header>div{min-height:56px;padding:6px 0}
+.gallery main{width:min(1280px,94%)}
+.gallery header{background:#fff}
+.gallery header>div{width:100%;padding:0 20px;height:55px;min-height:0;gap:0}
+.gallery header .logo{width:108px;padding:0;justify-content:flex-start}
+.gallery header .back{order:1;margin-right:10px}
+.gallery header .row:last-child{order:2}
+.gallery header .row{flex-wrap:nowrap}
 .gallery header button{padding:0 8px}
-.gallery .links{margin-right:auto;gap:18px;padding-left:20px}
-.gallery .links button{color:#575550;font-weight:500;font-size:14px;padding:0 8px}
+.gallery .links{margin-right:auto;gap:24px;padding-left:28px}
+.gallery .links button{color:#575550;font-weight:500;font-size:14px;padding:0;height:55px}
 .gallery .links button:hover{color:#161615}
 .gallery main{padding-top:18px}
 .gallery .primary{font-weight:600}
@@ -53,11 +58,17 @@ export const galleryCss=`
 .gallery .chip{background:#F3EEE7;color:#161615}
 .gallery .grid .card:only-child{max-width:520px}
 @media(max-width:940px){.gallery .bento{grid-template-columns:100%}.gallery .rail{padding:10px 6px 4px}}
+@media(max-width:859px){
+  .gallery header .links,.gallery header .back .wide{display:none}
+  .gallery header .back{order:0;margin-right:0}
+}
 @media(max-width:760px){
 .gallery .tiles{grid-template-columns:100%}
 .gallery .hero{min-height:240px}
 .gallery .clip>a,.gallery .card>.frame{height:48vw}
-.gallery header>div{gap:4px}
+.gallery header>div{padding:0 12px;gap:4px}
+.gallery header .logo{width:auto}
+
 .gallery .rail .primary{width:100%}
 .gallery .rail button:not(.primary){padding:0 4px;font-size:13px}
 .gallery .rail>.row{justify-content:flex-start;gap:8px;width:100%}
@@ -73,7 +84,7 @@ export const galleryCss=`
   .gallery .clip button{overflow-wrap:anywhere;font-size:14px}
 }
 .rm.branch{background:#fffcf8;color:#231f1d}
-.branch main,.branch header>div{width:min(920px,92%)}
+.branch main{width:min(920px,92%)}
 .branch main{padding-top:36px}
 .branch .intro,.branch .heading,.branch footer{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .branch .eyebrow{font-size:14px;font-weight:600;color:#99402a}
@@ -111,8 +122,7 @@ export const galleryCss=`
   .branch .tiles .clip:only-child{grid-column:1/-1;max-width:280px}
 }
 @media(max-width:360px){
-  .branch header button[aria-label="Bản đồ RMap"]{display:none}
-  .branch header .row{flex-wrap:nowrap}
+  .gallery header .logo{display:none}
 }
 @media(prefers-reduced-motion:reduce){.gallery .sprite{transition:none}}
 `;

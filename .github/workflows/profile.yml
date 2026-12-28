@@ -77,6 +77,8 @@ jobs:
           (cd apps/web && npx expo start --web --port 8083) &
           curl -fsS --retry 20 --retry-connrefused --retry-delay 2 http://localhost:4101/health
           curl -fsS --retry 20 --retry-connrefused --retry-delay 2 "$CORS_ORIGIN"
+          node apps/web/tests/location.cjs
+          ENGINE=webkit node apps/web/tests/location.cjs
           (cd apps/api && node tests/media.mjs)
           node apps/web/tests/menu.cjs
           ENGINE=webkit node apps/web/tests/menu.cjs

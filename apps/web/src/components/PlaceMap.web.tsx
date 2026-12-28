@@ -697,22 +697,84 @@ export function PlaceMap({
       setRouteError(message);
     }
     if (!navigator.geolocation) return fail('Trình duyệt không hỗ trợ định vị.');
-    navigator.geolocation.getCurrentPosition(({coords}) => {
-      if (signal.aborted) return;
-      const {latitude, longitude, accuracy} = coords;
-      if (!isValidCoord(latitude, longitude) || !Number.isFinite(accuracy) || accuracy < 0)
-        return fail('Không đọc được vị trí của bạn.');
-      const point: [number, number] = [longitude, latitude];
-      setOrigin({coords: point, accuracy});
-      if (accuracy > 100) {
-        mapRef.current?.easeTo({center: point, zoom: 14, duration: 300});
+
+    let settled = false;
+    let watchId: number | null = null;
+    let settleTimer: ReturnType<typeof setTimeout> | null = null;
+    let best: { coords: [number, number]; accuracy: number } | null = null;
+
+    function cleanup() {
+      if (watchId != null && typeof navigator.geolocation.clearWatch === 'function') {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
+      if (settleTimer != null) {
+        clearTimeout(settleTimer);
+        settleTimer = null;
+      }
+    }
+
+    signal.addEventListener('abort', () => {
+      settled = true;
+      cleanup();
+    }, { once: true });
+
+    function finalize(candidate: { coords: [number, number]; accuracy: number }) {
+      if (settled || signal.aborted) return;
+      settled = true;
+      cleanup();
+      setOrigin(candidate);
+      if (candidate.accuracy > 100) {
+        // Avoid yanking the camera across the city on coarse IP/cell-tower fixes (> 500 m).
+        if (candidate.accuracy <= 500) {
+          mapRef.current?.easeTo({ center: candidate.coords, zoom: 14, duration: 300 });
+        }
         setPhase('confirm');
         return;
       }
-      acceptOrigin(point, place);
-    }, err => fail(err.code === 1 ? 'Bạn chưa cấp quyền vị trí.' :
-      err.code === 3 ? 'Đã hết thời gian định vị.' : 'Không lấy được vị trí lúc này.'),
-      {enableHighAccuracy: true, maximumAge: 0, timeout: 15000});
+      acceptOrigin(candidate.coords, place);
+    }
+
+    function onSample({ coords }: GeolocationPosition) {
+      if (settled || signal.aborted) return;
+      const { latitude, longitude, accuracy } = coords;
+      if (!isValidCoord(latitude, longitude) || !Number.isFinite(accuracy) || accuracy < 0) {
+        if (!best) fail('Không đọc được vị trí của bạn.');
+        return;
+      }
+      const sample = { coords: [longitude, latitude] as [number, number], accuracy };
+      if (!best || sample.accuracy < best.accuracy) {
+        best = sample;
+      }
+      if (sample.accuracy <= 50 || watchId == null) {
+        finalize(best);
+        return;
+      }
+      if (settleTimer == null) {
+        settleTimer = setTimeout(() => {
+          if (best) finalize(best);
+        }, 3500);
+      }
+    }
+
+    function onError(err: GeolocationPositionError) {
+      if (settled || signal.aborted) return;
+      if (best) {
+        finalize(best);
+        return;
+      }
+      settled = true;
+      cleanup();
+      fail(err.code === 1 ? 'Bạn chưa cấp quyền vị trí.' :
+        err.code === 3 ? 'Đã hết thời gian định vị.' : 'Không lấy được vị trí lúc này.');
+    }
+
+    const opts: PositionOptions = { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 };
+    if (typeof navigator.geolocation.watchPosition === 'function') {
+      watchId = navigator.geolocation.watchPosition(onSample, onError, opts);
+    } else {
+      navigator.geolocation.getCurrentPosition(onSample, onError, opts);
+    }
   }
 
   function acceptOrigin(point: [number, number], place: Place | null) {

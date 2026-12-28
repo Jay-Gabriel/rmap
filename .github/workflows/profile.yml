@@ -82,6 +82,8 @@ jobs:
           node apps/web/tests/location.cjs
           ENGINE=webkit node apps/web/tests/location.cjs
           (cd apps/api && node tests/media.mjs)
+          node apps/web/tests/menu.cjs
+          ENGINE=webkit node apps/web/tests/menu.cjs
           node apps/web/tests/profiles.cjs public
           ENGINE=webkit node apps/web/tests/profiles.cjs public
           node apps/web/tests/profiles.cjs

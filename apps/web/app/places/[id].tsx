@@ -34,6 +34,7 @@ export default function Branch(){
     setSaved({...next});
     setMsg(persistSavedPlaces(next)?'':'Chỉ lưu tạm trên thiết bị');
   }
+  const mapsUrl='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.mapsQuery);
   const prices=[p.priceMinVnd,p.priceMaxVnd].filter(n=>n!=null).map(n=>n!.toLocaleString('vi-VN')+'đ');
   const known=(Object.keys(icons) as (keyof typeof icons)[]).filter(k=>['yes','no'].includes(p.amenities[k]));
   const unverified=!p.verifiedAt || p.verifiedAt==='chưa xác minh';
@@ -65,6 +66,12 @@ export default function Branch(){
         })}
         {p.purposeTags.length>0 && <div className="row">{p.purposeTags.map(t=><span className="chip" key={t}>{({'hoc-lam-viec':'Học/Làm việc','hen-ho':'Hẹn hò','tu-tap':'Tụ tập','chup-anh':'Chụp ảnh','gia-dinh':'Gia đình','nhau-dem':'Nhậu đêm'} as Record<string,string>)[t]??t}</span>)}</div>}
       </div>}
+    <div className="row" style={{marginTop:12}}>
+      {p.menuUrl&&<a className="outline" target="_blank" rel="noopener noreferrer" href={p.menuUrl}>Xem menu ↗</a>}
+      <a className="outline" target="_blank" rel="noopener noreferrer" href={p.googlePhotosUrl||mapsUrl}>
+        {p.googlePhotosUrl?'Ảnh Google Maps ↗':'Mở Google Maps ↗'}
+      </a>
+    </div>
     <section id="reviews">
       <div className="heading"><h2>Video TikTok</h2><span>{clips.length} video · {authors.length} người đăng</span></div>
       <div className="tiles">{clips.map(v=><Clip key={v.id} place={p} v={v} author/>)}</div>

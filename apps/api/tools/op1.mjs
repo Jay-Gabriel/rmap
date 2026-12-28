@@ -21,7 +21,7 @@ function id(key) {
 
 export async function database() {
   const db = new PGlite({extensions:{pgcrypto,postgis}});
-  for(const name of ['01_schema','03_profiles']){
+  for(const name of ['01_schema','03_profiles','04_branch_links']){
     const path=new URL('../../../infra/postgres/'+name+'.sql',import.meta.url);
     await db.exec(readFileSync(path,'utf8'));
   }

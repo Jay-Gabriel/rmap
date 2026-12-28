@@ -71,6 +71,8 @@ export default function HomeScreen() {
   const isTablet = width >= 860 && width < 1180;
 
   const [restore]=useState(()=>!params.directions && previous?.url===location.href?previous:undefined);
+  const manualOrigin = useRef<[number, number] | null>(null);
+  const routeRef = useRef<((place: Place) => void) | null>(null);
   const camera=useRef<MapCameraTarget|null>(null);
   const [unavailable,setUnavailable]=useState(0);
   function visit(path:string){
@@ -649,6 +651,8 @@ export default function HomeScreen() {
         {(!isMobile || mobileTab === 'map') && (
           <View style={styles.mapStage}>
             <PlaceMap
+              routeRef={routeRef}
+              manualOrigin={manualOrigin}
               places={filteredPlaces}
               directionsId={params.directions==='1'?placeParam:undefined}
               selectedId={selectedId}
@@ -706,12 +710,16 @@ export default function HomeScreen() {
                   <Text style={styles.mobilePopupMeta}>
                     {getReviewerCount(activePlace)} người review · {activePlace.videoCards.length} video
                   </Text>
-                  <Pressable
-                    style={styles.mobileDetailBtn}
-                    onPress={() => visitPlace(activePlace)}
-                  >
-                    <Text style={styles.mobileDetailBtnText}>Xem chi tiết ›</Text>
-                  </Pressable>
+                  <View style={{flexDirection:'row', gap:6, flexWrap:'wrap'}}>
+                    {activePlace.directionsEnabled && (
+                      <Pressable style={[styles.mobileDetailBtn, {backgroundColor: theme.surfaceSelected}]} onPress={() => routeRef.current?.(activePlace)}>
+                        <Text style={[styles.mobileDetailBtnText, {color: theme.textPrimary}]}>Chỉ đường</Text>
+                      </Pressable>
+                    )}
+                    <Pressable style={styles.mobileDetailBtn} onPress={() => visitPlace(activePlace)}>
+                      <Text style={styles.mobileDetailBtnText}>Xem chi tiết ›</Text>
+                    </Pressable>
+                  </View>
                 </View>
               </View>
             )}

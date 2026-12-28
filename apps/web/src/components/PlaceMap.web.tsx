@@ -1,3 +1,4 @@
+import { initialRegion } from '../data/vietnamProvinces';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ArrowSquareOut, Crosshair, Minus, NavigationArrow, Plus, X } from '@phosphor-icons/react';
@@ -286,8 +287,8 @@ export function PlaceMap({
         const map = new maplibregl.Map({
           container: containerRef.current,
           style: getStyleURL(),
-          center: [106.6996, 10.7775],
-          zoom: 14.25,
+          center: [initialRegion.target.lng, initialRegion.target.lat],
+          zoom: initialRegion.target.zoom,
           antialias: false,
           fadeDuration: 0,
           pixelRatio: Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 1.5),

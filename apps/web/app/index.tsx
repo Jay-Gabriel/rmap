@@ -28,7 +28,7 @@ import {
   type Place,
   type SaveKind,
 } from '../src/data/mockData';
-import { VIETNAM_REGIONS } from '../src/data/vietnamProvinces';
+import { initialRegion, VIETNAM_REGIONS } from '../src/data/vietnamProvinces';
 import { api, useRMapStore } from '../src/lib/rmapStore';
 import { loadSavedPlaces, persistSavedPlaces } from '../src/lib/savedPlaces';
 import { injectRmapGlobalStyles } from '../src/styles/rmapWebCss';
@@ -90,7 +90,7 @@ export default function HomeScreen() {
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [onlyAc, setOnlyAc] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<'area' | 'price' | 'city' | null>(null);
-  const [activeRegion, setActiveRegion] = useState(VIETNAM_REGIONS[1]);
+  const [activeRegion, setActiveRegion] = useState(initialRegion);
   const [cityQuery, setCityQuery] = useState('');
   const [cameraTarget, setCameraTarget] = useState<MapCameraTarget | null>(null);
   const [activeReviewerSlug, setActiveReviewerSlug] = useState<string | null>(null);
@@ -323,7 +323,7 @@ export default function HomeScreen() {
               onChange={(e) => {
                 if (!searchComposingRef.current) setQuery(e.currentTarget.value);
               }}
-              placeholder="Tìm quán, món hoặc người review"
+              placeholder={initialRegion.id === "op1" ? "Bản thử Ocean Park 1 · Tìm quán" : "Tìm quán, món hoặc người review"}
               style={webSearchInputStyle}
             />
             {query.length > 0 && (
@@ -678,7 +678,7 @@ export default function HomeScreen() {
                   style={styles.mobileSearchInput}
                   value={query}
                   onChangeText={setQuery}
-                  placeholder="Tìm quán, món hoặc người review"
+                  placeholder={initialRegion.id === "op1" ? "Bản thử Ocean Park 1 · Tìm quán" : "Tìm quán, món hoặc người review"}
                   placeholderTextColor={theme.textSecondary}
                 />
                 {query.length > 0 && (

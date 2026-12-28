@@ -2,7 +2,7 @@ import {useEffect,useMemo,useState} from 'react';
 import type {Place,ReviewerProfile} from '../data/mockData';
 import {injectRmapGlobalStyles} from '../styles/rmapWebCss';
 
-export const API=process.env.EXPO_PUBLIC_API_URL || (__DEV__?'http://localhost:4000/v1':'/v1');
+export const API=process.env.EXPO_PUBLIC_OP1_PREVIEW === "1" ? "/v1" : process.env.EXPO_PUBLIC_API_URL || (__DEV__?'http://localhost:4000/v1':'/v1');
 export const media=(id?:string|null)=>id?API+'/media/'+id:'';
 export async function api(path:string,body?:unknown,file?:File) {
   const headers:Record<string,string>={};

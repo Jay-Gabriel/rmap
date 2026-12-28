@@ -1,3 +1,4 @@
+import { buildGoogleMapsDirectionsUrl } from '../../src/lib/routing';
 import {router,useLocalSearchParams} from 'expo-router';
 import {useState} from 'react';
 import {Baby,BookmarkSimple,Car,Clock,Copy,MapPin,MapTrifold,NavigationArrow,PawPrint,Tag,Wind} from '@phosphor-icons/react';
@@ -67,7 +68,7 @@ export default function Branch(){
           const Icon=icons[k];
           return <span key={k}><Icon/>{amenities[k]}<b data-value={p.amenities[k]}>{{yes:'Có',no:'Không',unknown:'Chưa rõ'}[p.amenities[k]]}</b></span>;
         })}</div>
-        <div className="row">{p.directionsEnabled?<a className="primary" target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.mapsQuery)}><NavigationArrow size={17} weight="fill"/>Chỉ đường</a>:<small>Tạm ngừng chỉ đường</small>}
+        <div className="row">{p.directionsEnabled?<a className="primary" target="_blank" rel="noreferrer" href={p.mapsQuery===p.lat+','+p.lng ? buildGoogleMapsDirectionsUrl(p.lat,p.lng) : 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.mapsQuery)}><NavigationArrow size={17} weight="fill"/>Chỉ đường</a>:<small>Tạm ngừng chỉ đường</small>}
           {p.shopeefoodUrl&&<a className="outline" href={p.shopeefoodUrl} target="_blank" rel="noreferrer">ShopeeFood ↗</a>}
           <button className="outline" onClick={()=>router.push('/?'+map)}><MapTrifold size={17}/>Xem bản đồ</button>
         </div>

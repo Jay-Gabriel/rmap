@@ -60,6 +60,7 @@ jobs:
           for app in apps/api apps/web; do
             (cd "$app" && npm install && npm run typecheck && npm run build)
           done
+          (cd apps/api && node --test tests/op1.mjs)
           (cd apps/api && node tests/profile.mjs)
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE rmap_profile_dev'
           demo_url="${TEST_DATABASE_URL%/*}/rmap_profile_dev"

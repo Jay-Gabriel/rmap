@@ -330,6 +330,9 @@ export function injectRmapGlobalStyles() {
         font-family: 'Be Vietnam Pro', system-ui, sans-serif;
       }
 
+      .rmap-popup-card button:focus { outline: none; }
+      .rmap-popup-card button:focus-visible { outline: 2px solid #161615; outline-offset: 2px; }
+
       .rmap-paper-grain {
         position: absolute;
         inset: 0;

@@ -347,6 +347,7 @@ export function PlaceMap({
                 anchor: preferRight ? 'left' : 'right',
                 offset: preferRight ? [34, -36] : [-34, -36],
                 maxWidth: '320px',
+                focusAfterOpen: false,
               })
                 .setLngLat(coordinates)
                 .setDOMContent(dom)
@@ -513,8 +514,9 @@ export function PlaceMap({
       closeButton: false,
       closeOnClick: false,
       anchor: preferRightSide ? 'left' : 'right',
-      offset: preferRightSide ? [40, -34] : [-40, -34],
+      offset: preferRightSide ? [50, -48] : [-50, -48],
       maxWidth: '380px',
+      focusAfterOpen: false,
     })
       .setLngLat([activePlace.lng, activePlace.lat])
       .setDOMContent(popupEl)
@@ -777,7 +779,7 @@ export function PlaceMap({
         </View>
       )}
 
-      <View style={styles.controlsCol}>
+      <View style={[styles.controlsCol, isMobile && selectedId ? styles.controlsColRaised : null]}>
         <Pressable
           style={[styles.ctrlBtn, userLocation && styles.ctrlBtnActive]}
           onPress={() => {
@@ -803,7 +805,8 @@ export function PlaceMap({
 
 const styles = StyleSheet.create({
   wrapper: { flex: 1, position: 'relative', overflow: 'hidden', backgroundColor: theme.mapLand },
-  controlsCol: { position: 'absolute', right: 20, bottom: 38, gap: 10, zIndex: 70 },
+  controlsCol: { position: 'absolute', right: 16, bottom: 36, gap: 10, zIndex: 70 },
+  controlsColRaised: { bottom: 128 },
   ctrlBtn: { width: 40, height: 40, borderRadius: 999, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, alignItems: 'center', justifyContent: 'center', shadowColor: '#161615', shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 2 } },
   ctrlBtnActive: { borderColor: '#93C5FD', backgroundColor: '#EFF6FF' },
   routeBannerWrap: {

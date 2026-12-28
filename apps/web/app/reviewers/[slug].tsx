@@ -1,7 +1,8 @@
 import {router,useLocalSearchParams} from 'expo-router';
 import {useState} from 'react';
-import {Map,ChevronRight,CheckCircle} from 'lucide-react';
+import {CaretRight,CheckCircle,MapTrifold} from '@phosphor-icons/react';
 import {media,useRMapStore} from '../../src/lib/rmapStore';
+import {DitherAvatar} from '../../src/components/DitherAvatar';
 import {Clip,Notice,Page,Art,PlaceArt} from '../../src/components/Profile';
 
 import {Image} from 'react-native';
@@ -38,8 +39,8 @@ export default function Reviewer(){
         <div className="hero">
           <Art src={media(r.cover)} tile={r.id==='11111111-1111-1111-1111-111111111111'?0:r.id==='22222222-2222-2222-2222-222222222222'?7:undefined}/>
           <div><div className="row">
-            <span className="avatar">{r.avatarUrl?<img className="photo" src={r.avatarUrl} alt=""/>:r.name[0]}</span>
-            <div><h1>{r.name} {r.verified&&<CheckCircle aria-label="Đã xác minh" size={22}/>}</h1>{r.handle} · {r.city}</div>
+            <span className="avatar"><DitherAvatar seed={r.slug} src={r.avatarUrl||null} size={40} alt={r.name}/></span>
+            <div><h1>{r.name} {r.verified&&<CheckCircle aria-label="Đã xác minh" size={22} weight="fill"/>}</h1>{r.handle} · {r.city}</div>
           </div>
           {r.bio&&<p>{r.bio}</p>}
           <a style={{marginTop:16}} href={'https://www.tiktok.com/'+r.handle} target="_blank" rel="noreferrer">Xem TikTok ↗</a></div>
@@ -48,14 +49,14 @@ export default function Reviewer(){
           <div className="row"><button onClick={()=>choose(1)}>{list.length} quán đã review</button>
           <button onClick={()=>choose(3)}>{videos.length} video</button>
           <button onClick={()=>choose(2)}>{r.collections.length} bộ sưu tập</button></div>
-          <button className="primary" disabled={!list.length} onClick={()=>router.push(map)}><Map size={18}/>Xem {list.length} quán trên bản đồ</button>
+          <button className="primary" disabled={!list.length} onClick={()=>router.push(map)}><MapTrifold size={18} weight="fill"/>Xem {list.length} quán trên bản đồ</button>
         </div>
       </div>
       <aside className="panel ideas">
         <Image source={require('../../assets/chibi/title-cat.png')} accessibilityLabel="Nay đi đâu?" resizeMode="contain" style={{height:90,width:'100%'}}/>
         {picks.slice(0,4).map(i=><button key={i.id} onClick={()=>choose(1,i.id)}>
           <Image source={i.icon} resizeMode="contain" style={{width:'24%',height:72}}/>
-          <span>{i.label}<small>{i.count} quán</small></span><ChevronRight/>
+          <span>{i.label}<small>{i.count} quán</small></span><CaretRight size={18} weight="bold"/>
         </button>)}
         {!picks.length&&<p>Chưa có gợi ý từ reviewer này.</p>}
       </aside>
@@ -77,7 +78,7 @@ export default function Reviewer(){
         <button className="card" key={c.id} disabled={!c.placeIds.length} onClick={()=>router.push(map+'&collection='+c.slug)}>
           <Art src={c.coverImageUrl} tile={c.id==='aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1'?2:c.id==='aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2'?3:undefined}/>
           <div className="row spread" style={{width:'100%'}}><h3>{c.title}</h3>
-          <span className="row accent">{c.placeIds.length?c.placeIds.length+' quán · Xem bản đồ':'Bộ trống, chọn bộ khác'}<ChevronRight size={16}/></span></div>
+          <span className="row accent">{c.placeIds.length?c.placeIds.length+' quán · Xem bản đồ':'Bộ trống, chọn bộ khác'}<CaretRight size={15} weight="bold"/></span></div>
           {tab===2&&<small>{c.description}</small>}
         </button>)}
         {!r.collections.length&&'Chưa có bộ sưu tập công khai.'}</div>

@@ -58,6 +58,19 @@ export async function fetchDrivingRoute(
   }
 }
 
+export function distanceMeters(from: [number, number], to: [number, number]): number {
+  if (!isValidPair(from) || !isValidPair(to)) return Infinity;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const [lng1, lat1] = from;
+  const [lng2, lat2] = to;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 12742000 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
 export function formatRouteDistance(meters: number): string {
   if (!Number.isFinite(meters) || meters < 0) return '';
   if (meters < 1000) return `${Math.round(meters)} m`;

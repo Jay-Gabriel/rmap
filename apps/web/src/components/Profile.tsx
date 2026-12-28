@@ -96,9 +96,12 @@ export function Notice({text}:{text:string}){
 }
 export function Clip({place,v,author=false}:{place:Place;v:VideoCard;author?:boolean}){
   const demo=/^740000000000000000([1-7])$/.exec(v.video_key);
-  return <article className="clip">
+  const [failed,setFailed]=useState('');
+  const cover=v.thumbnailUrl && failed!==v.thumbnailUrl ? v.thumbnailUrl : undefined;
+  return <article className={cover?'clip with-cover':'clip'}>
     <a aria-label={'Xem TikTok · '+v.note} href={v.tiktokUrl} target="_blank" rel="noreferrer">
-      <Art tile={demo?Number(demo[1])-1:undefined}/><span className="play"><Play size={18} weight="fill"/></span>
+      {cover?<img src={cover} alt="" loading="lazy" className="photo" onError={()=>setFailed(cover)}/>:
+        <Art src={demo?undefined:place.category==='cafe'?'/pins/drink.svg':'/pins/meal.svg'} tile={demo?Number(demo[1])-1:undefined}/>}<span className="play"><Play size={18} weight="fill"/></span>
     </a>
     <button onClick={()=>router.push(author?'/reviewers/'+v.reviewerSlug:'/places/'+place.id+'?reviewer='+v.reviewerSlug)}>
       {author?v.reviewerName:place.name}<CaretRight size={15} weight="bold"/></button>

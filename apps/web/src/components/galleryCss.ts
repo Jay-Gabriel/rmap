@@ -77,5 +77,13 @@ export const galleryCss=`
 .gallery .rail>.row.spread{justify-content:space-between}
 .gallery .avatar{height:40px;width:40px;min-width:40px}
 }
+.gallery .clip.with-cover>a{aspect-ratio:3/4;height:auto;max-width:280px}
+.gallery .with-cover .play{bottom:10px;right:10px;background:#181614bd}
+.gallery .clip:not(.with-cover) .photo{object-fit:contain}
+@media(max-width:760px){
+  .gallery .tiles:has(.with-cover){grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 10px}
+  .gallery .tiles:has(.with-cover) .clip:only-child{grid-column:1/-1}
+  .gallery .clip button{overflow-wrap:anywhere;font-size:14px}
+}
 @media(prefers-reduced-motion:reduce){.gallery .sprite{transition:none}}
 `;

@@ -7,13 +7,15 @@ export interface VietnamRegion {
 }
 
 const hcm: VietnamRegion = { id: "hcm", label: "TP. Hồ Chí Minh", target: { lng: 106.6996, lat: 10.7775, zoom: 14.25 } };
-export const initialRegion: VietnamRegion = process.env.EXPO_PUBLIC_OP1_PREVIEW === '1'
+export const initialRegion: VietnamRegion = process.env.EXPO_PUBLIC_GOVAP_PREVIEW === "1"
+  ? { id: 'govap', label: 'Gò Vấp · Bản thử', target: { lng: 106.675, lat: 10.8376, zoom: 13.25 } }
+  : process.env.EXPO_PUBLIC_OP1_PREVIEW === '1'
   ? { id: 'op1', label: 'Ocean Park 1 · Bản thử', target: { lng: 105.94732, lat: 20.9926, zoom: 13.8 } }
   : hcm;
 
 export const VIETNAM_REGIONS: VietnamRegion[] = [
   { id: 'vn', label: 'Toàn Việt Nam', target: { lng: 106.8, lat: 15.9, zoom: 5.4 } },
-  ...(initialRegion.id === 'op1' ? [initialRegion] : []),
+  ...(initialRegion.id !== 'hcm' ? [initialRegion] : []),
   hcm,
   { id: 'hanoi', label: 'Hà Nội', target: { lng: 105.8525, lat: 21.0285, zoom: 13.8 } },
   { id: 'danang', label: 'Đà Nẵng', target: { lng: 108.2208, lat: 16.06, zoom: 13.8 } },

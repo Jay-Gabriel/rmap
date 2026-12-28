@@ -85,7 +85,7 @@ export default function Reviewer(){
     </section>}
     {(tab===0||tab===3)&&<section><div className="row spread"><h2>Video review TikTok</h2>
       {!tab&&<button onClick={()=>choose(3)}>Xem tất cả →</button>}</div>
-      <div className="tiles">{videos.slice(0,tab?undefined:5).map(({v,place})=><Clip key={v.id} place={place} v={v}/>)}
+      <div className="tiles">{videos.map(({v,place})=><Clip key={v.id} place={place} v={v}/>)}
       {!videos.length&&<p className="pad">Chưa có video.</p>}</div></section>}
   </Page>;
 }

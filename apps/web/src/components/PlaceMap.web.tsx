@@ -72,7 +72,7 @@ function buildMarkerDom(place: Place, isSelected: boolean): HTMLDivElement {
   const body = document.createElement('div');
   body.className = 'rmap-pin-body';
   const img = document.createElement('img');
-  img.src = sanitizeImageUrl(place.coverImageUrl);
+  img.src = place.category === 'cafe' ? '/pins/drink.svg' : '/pins/meal.svg';
   img.alt = place.name;
   img.loading = 'lazy';
   img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
@@ -288,7 +288,7 @@ export function PlaceMap({
           container: containerRef.current,
           style: getStyleURL(),
           center: [initialRegion.target.lng, initialRegion.target.lat],
-          zoom: initialRegion.target.zoom,
+          zoom: initialRegion.id === 'govap' && isMobile ? 12.35 : initialRegion.target.zoom,
           antialias: false,
           fadeDuration: 0,
           pixelRatio: Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 1.5),

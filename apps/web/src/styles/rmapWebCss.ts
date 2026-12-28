@@ -156,6 +156,9 @@ export function injectRmapGlobalStyles() {
         overflow: hidden;
         transition: transform 180ms ease, border-color 180ms ease;
       }
+      @media (max-width: 859px) {
+        .rmap-pin-body { width: 38px; height: 38px; border-width: 2px; }
+      }
       .rmap-pin-container:hover .rmap-pin-body {
         transform: scale(1.08);
       }

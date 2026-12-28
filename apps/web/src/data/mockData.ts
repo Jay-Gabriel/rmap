@@ -69,6 +69,8 @@ export interface Place {
     kidsPlayArea: AmenityState;
     petFriendly: AmenityState;
   };
+  menuUrl: string | null;
+  googlePhotosUrl: string | null;
   shopeefoodUrl: string | null;
   coverImageUrl: string;
   verifiedAt: string;

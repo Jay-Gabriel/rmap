@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {isSafeHttpsUrl} from '../lib/safeUrl';
 import {api,media} from '../lib/rmapStore';
 import type {Place} from '../data/mockData';
 
@@ -10,6 +11,7 @@ const labels:Record<string,string>={name:'Tên hiển thị',tiktok_handle:'TikT
   title:'Tên bộ sưu tập',description:'Mô tả',hidden:'Ẩn bộ',placeIds:'Các quán',place_id:'Chi nhánh',note:'Ghi chú',tiktok_url:'Link TikTok gốc',
   brand_name:'Thương hiệu',branch_label:'Tên chi nhánh',address:'Địa chỉ',lat:'Vĩ độ',lng:'Kinh độ',category:'Loại hình',
   operating_status:'Hoạt động',price_min_vnd:'Giá từ (đ)',price_max_vnd:'Giá đến (đ)',price_unit:'Đơn vị',
+  menu_url:'Link menu',google_photos_url:'Link ảnh Google Maps',
   summary_text:'Giới thiệu',purpose_tags:'Mục đích',shopeefood_url:'Link ShopeeFood',avatar:'Ảnh đại diện',cover:'Ảnh bìa',
   amenities_json:'Tiện ích',opening_hours_json:'Giờ mở cửa',posted_at:'Ngày đăng'};
 function describeObject(key:string,value:Fields){
@@ -30,6 +32,8 @@ export function Preview({body,choices=[]}:{body:Fields;choices?:Fields[]}){
       {v==null?'—':['avatar','cover'].includes(k)?<img className="thumb" src={media(v)} alt={labels[k]}/>:
         Array.isArray(v)?v.map(describe).join(', '):typeof v==='boolean'?(v?'Có':'Không'):
         ['place_id','featured'].includes(k)?describe(v):typeof v==='object'?describeObject(k,v):
+        (k==='menu_url' || k==='google_photos_url') && isSafeHttpsUrl(v)?
+          <a href={v} rel="noopener noreferrer" target="_blank" style={{maxWidth:'100%',display:'inline'}}>{v} ↗</a>:
         k==='tiktok_url' && /^https:\/\/www\.tiktok\.com\//.test(v)?<a href={v} rel="noreferrer" target="_blank">{v}</a>:String(v)}
     </div>;
   })}</div>;
@@ -68,17 +72,17 @@ export function Editor({edit,places,choices,finish}:{edit:Edit;places:Place[];ch
   const [query,search]=useState('');
   const reviewed=places.filter(p=>p.videoCards.some(v=>v.reviewer_id===edit.scope));
   const update=(key:string,value:unknown)=>setBody(b=>({...b,[key]:value}));
-  const field=(k:string,type='text')=><label key={k}>{labels[k]}<input type={type} value={body[k]??''} step={type==='number'?'any':undefined} maxLength={1200}
+  const field=(k:string,type='text')=><label key={k}>{labels[k]}<input type={type} value={body[k]??''} step={type==='number'?'any':undefined} maxLength={k==='menu_url'||k==='google_photos_url'?2048:1200}
     onChange={e=>update(k,type==='number'?(e.target.value?Number(e.target.value):null):e.target.value||null)}/></label>;
   const select=(k:string,items:Record<string,string>)=><label>{labels[k]}<select value={body[k]??''} onChange={e=>update(k,e.target.value||null)}>
     <option value="">Chọn…</option>{Object.entries(items).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>;
   const picture=(name:string)=><Picture name={name} value={body[name]} lock={lock} onChange={v=>update(name,v)}/>;
   async function send(status:string){
-    lock(true);
+    lock(true);setError('');
     try{
       await api('/manage/revisions',{...edit,id,body,status});
       finish(status==='draft'?'Đã lưu nháp':'Đã gửi duyệt');
-    }catch(e){setError((e as Error).message.replace(/Kiểm tra lại (\w+)/,(_,k)=>'Kiểm tra lại '+(labels[k]??k)));lock(false)}
+    }catch(e){setError(e instanceof TypeError || (e as Error).name==='TimeoutError'?'Chưa nhận được phản hồi. Kiểm tra kết nối và thử lại.':(e as Error).message.replace(/Kiểm tra lại (\w+)/,(_,k)=>'Kiểm tra lại '+(labels[k]??k)));lock(false)}
   }
   const ids:string[]=body.placeIds??[];
   return <div className="box pad stack"><h2>{edit.operation==='remove'?'Yêu cầu gỡ · ':''}{kinds[edit.kind]}</h2>
@@ -104,6 +108,8 @@ export function Editor({edit,places,choices,finish}:{edit:Edit;places:Place[];ch
         {field('lat','number')}{field('lng','number')}{select('category',{cafe:'Cà phê',restaurant:'Nhà hàng',fast_food:'Đồ ăn nhanh'})}
         {select('operating_status',{open:'Hoạt động',temporarily_closed:'Tạm đóng',permanently_closed:'Đóng cửa'})}
         {field('price_min_vnd','number')}{field('price_max_vnd','number')}{select('price_unit',{dish:'Món',drink:'Đồ uống',person:'Người'})}</div>
+      <div className="grid">{field('menu_url','url')}{field('google_photos_url','url')}</div>
+      <small>Dùng link HTTPS của đúng chi nhánh. Mở thử ảnh Google Maps trước khi gửi.</small>
       {field('summary_text')}{field('shopeefood_url','url')}
       <label>Mục đích, cách nhau bằng dấu phẩy<input defaultValue={body.purpose_tags?.join(', ')} onChange={e=>update('purpose_tags',e.target.value.split(',').map(v=>v.trim()).filter(Boolean))}/></label>
       <h3>Tiện ích</h3><div className="grid">{Object.entries({car_parking:'Bãi ô tô',air_conditioning:'Điều hòa',kids_play_area:'Khu trẻ em',pet_friendly:'Thú cưng'}).map(([k,name])=>

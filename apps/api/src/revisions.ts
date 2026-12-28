@@ -1,3 +1,4 @@
+import {menuLink,photoLink} from './branchLinks.js';
 import {Router} from 'express';
 import {randomUUID} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
@@ -28,6 +29,7 @@ const schemas={
     opening_hours_json:z.object({tz:z.literal('Asia/Ho_Chi_Minh'),weekly:z.record(z.string().regex(/^(mon|tue|wed|thu|fri|sat|sun)$/),z.array(z.tuple([hours,hours])).max(5))}).nullish(),
     amenities_json:z.object({car_parking:tri,air_conditioning:tri,kids_play_area:tri,pet_friendly:tri}),
     summary_text:note.nullish(),cover:image,purpose_tags:z.array(title).max(12),
+    menu_url:menuLink,google_photos_url:photoLink,
     shopeefood_url:z.string().max(500).regex(/^https:\/\/(www\.)?shopeefood\.vn\/[^\s]+$/).nullish()
   }).refine(p=>p.price_min_vnd==null || p.price_max_vnd==null || p.price_min_vnd<=p.price_max_vnd)
 };
@@ -37,7 +39,7 @@ const selects={
     array(select place_id from collection_places where collection_id=collections.id order by position) as "placeIds" from collections`,
   video:"select id,reviewer_id,place_id,tiktok_url,note,posted_at::text,status from video_cards",
   place:`select id,brand_name,branch_label,category,address,area,lat,lng,operating_status,price_min_vnd,price_max_vnd,
-    price_unit,opening_hours_json,amenities_json,summary_text,cover,purpose_tags,shopeefood_url,status from places`
+    price_unit,opening_hours_json,amenities_json,summary_text,cover,purpose_tags,shopeefood_url,menu_url,google_photos_url,status from places`
 };
 async function authorize(db:PoolClient,c:Change){
   const {kind,scope,target,actor}=c;
@@ -95,6 +97,18 @@ revisions.post('/manage/revisions',guard,async(req,res)=>{
     const actor=res.locals.actor.id;
     const c={...input,actor,target:input.target??randomUUID()};
     const original=await authorize(db,c);
+    if (c.kind==='place' && c.operation==='save' && c.status==='pending') {
+      // Older clients may omit these fields. Review both effective links before publishing.
+      c.body={menu_url:original?.menu_url ?? null,google_photos_url:original?.google_photos_url ?? null,...c.body};
+      const previous=(await db.query("select * from revisions where id=$1 and actor=$2",[c.id,actor])).rows[0];
+      if(previous) {
+        check(previous.kind===c.kind && previous.scope===c.scope && previous.operation===c.operation &&
+          previous.status==='pending' && (previous.original?.id ?? null)===(input.target ?? null) &&
+          (previous.parent ?? null)===(c.parent ?? null) && isDeepStrictEqual(previous.body,await validate(db,c)),
+          'Mã yêu cầu đã được sử dụng',409);
+        return {id:previous.id,status:previous.status};
+      }
+    }
     if(c.operation==='save' && c.status==='pending' && !input.target){
       await db.query('select pg_advisory_xact_lock(hashtext($1))',[actor]);
       const pending=await db.query("select 1 from revisions where kind=$1 and scope=$2 and status='pending' and original is null and actor=$3 and body @> $4::jsonb",
@@ -117,6 +131,10 @@ revisions.get('/admin/revisions',guard,admin,async(_,res)=>{
   res.json((await pgPool.query(`select r.*,a.email,array(select source from assets where id::text in(r.body->>'cover',r.body->>'avatar')) sources
     from revisions r join accounts a on r.actor=a.id where r.status<>'draft' order by submitted desc`)).rows);
 });
+
+function moved(before:any, after:any) {
+  return before && (before.lat!==after.lat || before.lng!==after.lng || before.address!==after.address);
+}
 
 async function publish(db:PoolClient,c:Change,original:any,date:string|undefined,decider:string){
   const {kind,scope,target}=c;
@@ -150,7 +168,10 @@ async function publish(db:PoolClient,c:Change,original:any,date:string|undefined
     b.shop_verified=!!b.shopeefood_url;
     b.status='published';
     if(b.cover || original?.cover) b.cover_image_url=null;
-    if(original && (original.lat!==b.lat || original.lng!==b.lng || original.address!==b.address)) b.google_place_id=null;
+    if(moved(original,b)) b.google_place_id=null;
+    if ('menu_url' in b || 'google_photos_url' in b) {
+      b.branch_links_verified=true;
+    } else if(moved(original,b)) b.branch_links_verified=false;
   }
   const ids=b.placeIds;
   delete b.placeIds;
@@ -174,7 +195,7 @@ async function publish(db:PoolClient,c:Change,original:any,date:string|undefined
   await db.query('update assets set published=true where id=any($1)',[[b.avatar,b.cover].filter(Boolean)]);
 }
 revisions.post('/admin/revisions/:id',guard,admin,async(req,res)=>{
-  const {approve,reason,date,verified}=z.object({approve:z.boolean(),reason:note.optional(),date:z.string().optional(),verified:z.boolean().optional()}).parse(req.body);
+  const {approve,reason,date,verified,linksVerified}=z.object({linksVerified:z.boolean().optional(),approve:z.boolean(),reason:note.optional(),date:z.string().optional(),verified:z.boolean().optional()}).parse(req.body);
   const actor=res.locals.actor.id;
   await transaction(async db=>{
     await db.query("select pg_advisory_xact_lock(hashtext('rmap_publish'))");
@@ -184,7 +205,10 @@ revisions.post('/admin/revisions/:id',guard,admin,async(req,res)=>{
     if(approve){
       check(verified,'Cần xác minh nguồn và nội dung');
       const original=await authorize(db,c);
-      check(isDeepStrictEqual(original,c.original),'Phiên bản đã thay đổi, cần gửi lại',409);
+      const before=c.kind==='place' && c.original ? {menu_url:original?.menu_url ?? null,google_photos_url:null,...c.original} : c.original;
+      check(isDeepStrictEqual(original,before),'Phiên bản đã thay đổi, cần gửi lại',409);
+      if(c.kind==='place' && c.operation==='save' && moved(original,c.body) && (c.body.menu_url || c.body.google_photos_url))
+        check(linksVerified,'Cần kiểm tra lại liên kết cho địa chỉ mới');
       await publish(db,c,original,date,actor);
     } else check(reason,'Cần lý do từ chối');
     const status=approve?'approved':'rejected';

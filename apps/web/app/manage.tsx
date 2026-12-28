@@ -15,11 +15,15 @@ function Review({item,choices,refresh}:{item:Fields;choices:Fields[];refresh:(ms
   const [date,setDate]=useState(item.original?.tiktok_url===item.body.tiktok_url?item.original?.posted_at??'':'');
   const [reason,setReason]=useState('');
   const [verified,verify]=useState(false);
+  const [linksVerified,verifyLinks]=useState(false);
+  const recheckLinks=item.kind==='place' && item.operation==='save' && item.original &&
+    (item.body.menu_url || item.body.google_photos_url) &&
+    ['lat','lng','address'].some(k=>item.original[k]!==item.body[k]);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   async function decide(approve:boolean){
     setBusy(true);
-    try{await api('/admin/revisions/'+item.id,{approve,date,reason,verified});refresh(approve?'Đã duyệt':'Đã từ chối')}
+    try{await api('/admin/revisions/'+item.id,{approve,date,reason,verified,linksVerified});refresh(approve?'Đã duyệt':'Đã từ chối')}
     catch(e){setError((e as Error).message);setBusy(false)}
   }
   return <details className="box pad"><summary>
@@ -33,8 +37,10 @@ function Review({item,choices,refresh}:{item:Fields;choices:Fields[];refresh:(ms
       {item.kind==='video'&&item.operation==='save'&&<label>Ngày đăng đã đối chiếu<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label>}
       <label>Lý do từ chối hoặc ghi chú<textarea value={reason} onChange={e=>setReason(e.target.value)}/></label>
       <label><input type="checkbox" checked={verified} onChange={e=>verify(e.target.checked)}/> Đã đối chiếu nguồn, tác giả, quyền ảnh, địa chỉ và liên kết liên quan</label>
+      {recheckLinks && <label><input type="checkbox" checked={linksVerified} onChange={e=>verifyLinks(e.target.checked)}/>
+        Đã kiểm tra lại liên kết menu và ảnh cho vị trí mới</label>}
       <button disabled={busy||!reason.trim()} onClick={()=>decide(false)}>Từ chối</button>
-      <button className="primary" disabled={busy||!verified} onClick={()=>decide(true)}>Duyệt và công khai</button>
+      <button className="primary" disabled={busy||!verified||(recheckLinks&&!linksVerified)} onClick={()=>decide(true)}>Duyệt và công khai</button>
       <p role="alert">{error}</p>
     </>}
   </details>;

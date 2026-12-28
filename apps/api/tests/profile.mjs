@@ -20,7 +20,7 @@ const server=createServer(createApp()).listen(0,'127.0.0.1');
 try{
   await once(server,'listening');
   const url='http://127.0.0.1:'+server.address().port+'/v1';
-  for(const name of ['01_schema','02_seed','03_profiles'])await pgPool.query(readFileSync('../../infra/postgres/'+name+'.sql','utf8'));
+  for(const name of ['01_schema','02_seed','03_profiles','04_branch_links'])await pgPool.query(readFileSync('../../infra/postgres/'+name+'.sql','utf8'));
   const users={};
   for(const name of ['may','owner','admin']){
     const token=randomUUID();
@@ -89,9 +89,33 @@ try{
   const col=draft('collection',{title:'Test',placeIds:[one.id],hidden:false});
   await send(col);await decide(col.id);
   const place=(await call('/manage','owner')).owned.place[0];
-  const edit=draft('place',{...place,branch_label:'New'},one.id,one.id);
-  await send(edit,201,'owner');await decide(edit.id);
-  assert.equal((await call('/places/'+one.id)).branchLabel,'New');
+  const menu='https://example.invalid/menu/bo-kenh';
+  const photos='https://www.google.com/maps/place/Bo+Kenh/data=!10e5';
+  const branch=body=>draft('place',{...place,...body},one.id,one.id);
+  await pgPool.query('update places set menu_url=$1 where id=$2',[menu,one.id]);
+  assert.equal((await call('/places/'+one.id)).menuUrl,null);
+  for(const body of [
+    {menu_url:'https://example.invalid/'+'x'.repeat(2048)}, {menu_url:'http://unsafe.invalid'},
+    {menu_url:'javascript:alert(1)'}, {google_photos_url:'https://www.google.com.invalid/maps/place/x'},
+    {google_photos_url:'https://www.google.com/url?q=x'}, {google_photos_url:'https://bad@maps.app.goo.gl/abc'}
+  ]) await send(branch(body),400,'owner');
+  const edit=branch({branch_label:'New',menu_url:menu,google_photos_url:photos});
+  await send(edit,201,'owner');
+  assert.equal((await send(edit,201,'owner')).id,edit.id);
+  await send({...edit,body:{...edit.body,menu_url:null}},409,'owner');
+  assert.equal((await call('/places/'+one.id)).googlePhotosUrl,null);
+  await decide(edit.id);
+  const published=await call('/places/'+one.id);
+  assert.deepEqual([published.branchLabel,published.menuUrl,published.googlePhotosUrl],['New',menu,photos]);
+  for(const change of [{lat:place.lat+0.001},{address:place.address+' A'}]){
+    const move=branch({...change,menu_url:menu,google_photos_url:photos});
+    await send(move,201,'owner');
+    await decide(move.id,400);
+    await decide(move.id,204,'admin',{linksVerified:true});
+  }
+  const clear=branch({menu_url:'  ',google_photos_url:null});
+  await send(clear,201,'owner');await decide(clear.id);
+  assert.equal((await call('/places/'+one.id)).menuUrl,null);
   const create=draft('place',{...place,branch_label:'Added'},undefined,one.id);
   await send(create,201,'owner');await decide(create.id);
   assert.equal((await call('/manage','owner')).owned.place.length,2);

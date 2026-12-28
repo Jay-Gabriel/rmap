@@ -210,6 +210,10 @@ export default function HomeScreen() {
 
   const showingSaved = isMobile ? mobileTab === 'saved' : navTab === 'saved';
   const showingCollections = !isMobile && navTab === 'collections';
+  const [visibleCount, setVisibleCount] = useState(30);
+  useEffect(() => {
+    setVisibleCount(30);
+  }, [query, area, priceFilter, onlyOpen, onlyAc, activeReviewerSlug, activeCollectionId, showingSaved]);
 
   useEffect(()=>{
     if(!showingSaved)return;
@@ -467,7 +471,8 @@ export default function HomeScreen() {
               </Pressable>
             </View>
           ) : (
-            filteredPlaces.map((place) => {
+            <>
+            {filteredPlaces.slice(0, visibleCount).map((place) => {
               const isSelected = place.id === selectedId;
               const isSaved = Boolean(saved[place.id]);
               return (
@@ -538,7 +543,27 @@ export default function HomeScreen() {
                   </div>
                 </div>
               );
-            })
+            })}
+            {filteredPlaces.length > visibleCount && (
+              <button
+                type="button"
+                onClick={() => setVisibleCount((n) => n + 30)}
+                style={{
+                  width: '100%',
+                  marginTop: 8,
+                  padding: '10px 14px',
+                  borderRadius: 12,
+                  border: '1px solid rgba(22,22,21,0.1)',
+                  background: '#FFFFFF',
+                  color: theme.textPrimary,
+                  font: '600 13.5px/1.2 "Be Vietnam Pro",system-ui,sans-serif',
+                  cursor: 'pointer',
+                }}
+              >
+                Xem thêm ({Math.min(30, filteredPlaces.length - visibleCount)} / còn {filteredPlaces.length - visibleCount} quán)
+              </button>
+            )}
+            </>
           )}
         </div>
       )}

@@ -264,6 +264,7 @@ export function PlaceMap({
   const [mapError, setMapError] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [zoomTier, setZoomTier] = useState<'near' | 'far'>('near');
+  const [viewportTick, setViewportTick] = useState(0);
   const [origin, setOrigin] = useState<{coords: [number, number]; accuracy: number | null} | null>(() =>
     manualOrigin.current ? {coords: manualOrigin.current, accuracy: null} : null);
   const userLocation = origin?.coords;
@@ -320,7 +321,10 @@ export function PlaceMap({
           }
         });
 
-        map.on('moveend',()=>onCamera?.({...map.getCenter(),zoom:map.getZoom()}));
+        map.on('moveend', () => {
+          onCamera?.({ ...map.getCenter(), zoom: map.getZoom() });
+          setViewportTick((t) => t + 1);
+        });
         map.on('zoomend', () => {
           setZoomTier(map.getZoom() < 11 ? 'far' : 'near');
         });
@@ -412,22 +416,48 @@ export function PlaceMap({
     clusterMarkersRef.current.forEach((m) => m.remove());
     clusterMarkersRef.current = [];
 
-    if (zoomTier === 'far' && validPlaces.length > 1) {
-      markersMapRef.current.forEach((m) => m.remove());
-      markersMapRef.current.clear();
+    // Viewport culling with 15% padding keeps DOM marker count tiny even with hundreds of places.
+    const bounds = map.getBounds();
+    const dLng = (bounds.getEast() - bounds.getWest()) * 0.15;
+    const dLat = (bounds.getNorth() - bounds.getSouth()) * 0.15;
+    const minLng = bounds.getWest() - dLng;
+    const maxLng = bounds.getEast() + dLng;
+    const minLat = bounds.getSouth() - dLat;
+    const maxLat = bounds.getNorth() + dLat;
 
-      const groups: Place[][] = [];
-      for (const p of validPlaces) {
+    const visiblePlaces = validPlaces.filter(
+      (p) =>
+        p.id === selectedId ||
+        (p.lng >= minLng && p.lng <= maxLng && p.lat >= minLat && p.lat <= maxLat),
+    );
+
+    const zoom = map.getZoom();
+    const shouldCluster =
+      (zoomTier === 'far' && visiblePlaces.length > 1) ||
+      visiblePlaces.length > 36 ||
+      (zoom < 13.8 && visiblePlaces.length > 20);
+
+    let individualPlaces = visiblePlaces;
+    if (shouldCluster) {
+      const selectedPlace = visiblePlaces.find((p) => p.id === selectedId) ?? null;
+      const toCluster = selectedPlace
+        ? visiblePlaces.filter((p) => p.id !== selectedPlace.id)
+        : visiblePlaces;
+      const radius = zoom < 12 ? 64 : 54;
+      const groups: { places: Place[]; x: number; y: number }[] = [];
+      for (const p of toCluster) {
         const pt = map.project([p.lng, p.lat]);
-        const bucket = groups.find((g) => {
-          const gp = map.project([g[0].lng, g[0].lat]);
-          return Math.hypot(gp.x - pt.x, gp.y - pt.y) < 64;
-        });
-        if (bucket) bucket.push(p);
-        else groups.push([p]);
+        const bucket = groups.find((g) => Math.hypot(g.x - pt.x, g.y - pt.y) < radius);
+        if (bucket) bucket.places.push(p);
+        else groups.push({ places: [p], x: pt.x, y: pt.y });
       }
 
-      for (const group of groups) {
+      const singles: Place[] = selectedPlace ? [selectedPlace] : [];
+      for (const { places: group } of groups) {
+        if (group.length === 1) {
+          singles.push(group[0]);
+          continue;
+        }
         const avgLng = group.reduce((s, p) => s + p.lng, 0) / group.length;
         const avgLat = group.reduce((s, p) => s + p.lat, 0) / group.length;
         const el = document.createElement('button');
@@ -435,8 +465,9 @@ export function PlaceMap({
         el.style.cssText =
           'width:40px;height:40px;border-radius:999px;border:2.5px solid #FFFFFF;background:#F25433;color:#FFFFFF;font:600 13.5px/1 "Be Vietnam Pro",system-ui,sans-serif;box-shadow:0 4px 12px rgba(22,22,21,0.18);cursor:pointer;font-variant-numeric:tabular-nums;';
         el.textContent = String(group.length);
-        el.addEventListener('click', () => {
-          map.easeTo({ center: [avgLng, avgLat], zoom: 14.2, duration: 360 });
+        el.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          map.easeTo({ center: [avgLng, avgLat], zoom: Math.min(Math.max(zoom + 2, 14.5), 16), duration: 340 });
         });
         const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
           .setLngLat([avgLng, avgLat])
@@ -444,10 +475,10 @@ export function PlaceMap({
         marker.getElement().style.zIndex = '45';
         clusterMarkersRef.current.push(marker);
       }
-      return;
+      individualPlaces = singles;
     }
 
-    const currentIds = new Set(validPlaces.map((p) => p.id));
+    const currentIds = new Set(individualPlaces.map((p) => p.id));
     for (const [id, marker] of markersMapRef.current.entries()) {
       if (!currentIds.has(id)) {
         marker.remove();
@@ -455,7 +486,7 @@ export function PlaceMap({
       }
     }
 
-    for (const place of validPlaces) {
+    for (const place of individualPlaces) {
       const isSelected = place.id === selectedId;
       let marker = markersMapRef.current.get(place.id);
       if (!marker) {
@@ -480,7 +511,7 @@ export function PlaceMap({
         el.replaceChildren(buildMarkerDom(place, isSelected));
       }
     }
-  }, [validPlaces, selectedId, mapReady, zoomTier]);
+  }, [validPlaces, selectedId, mapReady, zoomTier, viewportTick]);
 
   useEffect(() => {
     const map = mapRef.current;

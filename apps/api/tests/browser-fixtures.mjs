@@ -7,6 +7,8 @@ const url=new URL(process.env.TEST_DATABASE_URL);
 assert.ok(['127.0.0.1','localhost'].includes(url.hostname)&&url.pathname.endsWith('_test'));
 const db=new Pool({connectionString:url.href});
 try{
+  await db.query(`update places set branch_links_verified=true,menu_url='https://example.invalid/menu/san-gach',
+    google_photos_url='https://maps.app.goo.gl/SanGach' where id='bbbbbbb2-bbbb-bbbb-bbbb-bbbbbbbbbbb2'`);
   for(const [name,kind,target] of [['may','reviewer','11111111-1111-1111-1111-111111111111'],
     ['owner','place','bbbbbbb1-bbbb-bbbb-bbbb-bbbbbbbbbbb1'],['admin']]){
     const email=name+'@example.invalid';

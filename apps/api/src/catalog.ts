@@ -1,3 +1,4 @@
+import {menuLink,photoLink} from './branchLinks.js';
 import {legacyLinks} from './legacy.js';
 import {Router} from 'express';
 import {z} from 'zod';
@@ -39,6 +40,8 @@ export function catalog(){
       summaryText:p.summary_text??'',purposeTags:p.purpose_tags,
       amenities:{carParking:p.amenities_json.car_parking,airConditioning:p.amenities_json.air_conditioning,
         kidsPlayArea:p.amenities_json.kids_play_area,petFriendly:p.amenities_json.pet_friendly},
+      menuUrl:p.branch_links_verified ? menuLink.safeParse(p.menu_url).data ?? null : null,
+      googlePhotosUrl:p.branch_links_verified ? photoLink.safeParse(p.google_photos_url).data ?? null : null,
       shopeefoodUrl:p.shop_verified && /^https:\/\/(www\.)?shopeefood\.vn\//.test(p.shopeefood_url)?p.shopeefood_url:null,
       cover:p.cover,coverImageUrl:p.cover_image_url??'',reasonHint:'',
       verifiedAt:p.verified_at.toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}),

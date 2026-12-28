@@ -78,6 +78,8 @@ jobs:
           curl -fsS --retry 20 --retry-connrefused --retry-delay 2 http://localhost:4101/health
           curl -fsS --retry 20 --retry-connrefused --retry-delay 2 "$CORS_ORIGIN"
           (cd apps/api && node tests/media.mjs)
+          node apps/web/tests/menu.cjs
+          ENGINE=webkit node apps/web/tests/menu.cjs
           node apps/web/tests/profiles.cjs public
           ENGINE=webkit node apps/web/tests/profiles.cjs public
           node apps/web/tests/profiles.cjs

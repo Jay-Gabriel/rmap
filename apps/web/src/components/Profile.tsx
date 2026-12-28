@@ -71,7 +71,7 @@ export function Page({title,children,action,back}:{title:string;children:React.R
     setTimeout(()=>set(''),3000);
   }
   const gallery=title==='Reviewer'||title==='Chi nhánh';
-  return <div className={gallery?'rm gallery':'rm'}><style>{profileCss}{gallery&&galleryCss}</style><header><div>
+  return <div className={title==='Chi nhánh'?'rm gallery branch':gallery?'rm gallery':'rm'}><style>{profileCss}{gallery&&galleryCss}</style><header><div>
     <button aria-label="Quay lại" onClick={back??(()=>router.canGoBack()?router.back():router.replace('/'))}><ArrowLeft size={19}/> {!gallery&&<span className="wide">Quay lại</span>}</button>
     {gallery?<><button aria-label="Bản đồ RMap" onClick={()=>router.push('/')}><Image source={require('../../assets/chibi/rmap-logo.png')} resizeMode="contain" style={{width:96,height:36}}/></button>
       <div className="row wide links">{['Khám phá','Bộ sưu tập','Đã lưu'].map((label,i)=><button key={label} onClick={()=>router.push(['/', '/?tab=collections','/?tab=saved'][i])}>{label}</button>)}</div>
@@ -104,7 +104,9 @@ export function Clip({place,v,author=false}:{place:Place;v:VideoCard;author?:boo
         <Art src={demo?undefined:place.category==='cafe'?'/pins/drink.svg':'/pins/meal.svg'} tile={demo?Number(demo[1])-1:undefined}/>}<span className="play"><Play size={18} weight="fill"/></span>
     </a>
     <button onClick={()=>router.push(author?'/reviewers/'+v.reviewerSlug:'/places/'+place.id+'?reviewer='+v.reviewerSlug)}>
-      {author?v.reviewerName:place.name}<CaretRight size={15} weight="bold"/></button>
-    <p>{v.note}</p><small>Đăng {v.postedAt.split('-').reverse().join('/')}</small>
+      {author?(v.reviewerName===v.reviewerSlug?'@'+v.reviewerSlug:v.reviewerName):place.name}
+      {!author&&<CaretRight size={15} weight="bold"/>}</button>
+    {(!author || (v.note!==place.shortStreet && v.note!==place.address)) && <p>{v.note}</p>}
+    <small>{!author && 'Đăng '}{v.postedAt.split('-').reverse().join('/')}</small>
   </article>;
 }

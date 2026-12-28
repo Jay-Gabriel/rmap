@@ -19,6 +19,7 @@ import { DitherAvatar } from '../src/components/DitherAvatar';
 import { OnekoCat } from '../src/components/OnekoCat.web';
 import { PlaceDetailModal } from '../src/components/PlaceDetailModal';
 import { PlaceMap, type MapCameraTarget } from '../src/components/PlaceMap.web';
+import { distanceMeters, formatRouteDistance } from '../src/lib/routing';
 import {
 
   formatPriceRange,
@@ -92,6 +93,9 @@ export default function HomeScreen() {
   const [priceFilter, setPriceFilter] = useState<PriceFilter>('all');
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [onlyAc, setOnlyAc] = useState(false);
+  const [sortNearby, setSortNearby] = useState(false);
+  const [userOrigin, setUserOrigin] = useState<[number, number] | null>(null);
+  const [locateSignal, setLocateSignal] = useState(0);
   const [openDropdown, setOpenDropdown] = useState<'area' | 'price' | 'city' | null>(null);
   const [activeRegion, setActiveRegion] = useState(initialRegion);
   const [cityQuery, setCityQuery] = useState('');
@@ -205,6 +209,7 @@ export default function HomeScreen() {
     setPriceFilter('all');
     setOnlyOpen(false);
     setOnlyAc(false);
+    setSortNearby(false);
     clearReviewerFilter();
   }
 
@@ -213,7 +218,7 @@ export default function HomeScreen() {
   const [visibleCount, setVisibleCount] = useState(30);
   useEffect(() => {
     setVisibleCount(30);
-  }, [query, area, priceFilter, onlyOpen, onlyAc, activeReviewerSlug, activeCollectionId, showingSaved]);
+  }, [query, area, priceFilter, onlyOpen, onlyAc, sortNearby, userOrigin, activeReviewerSlug, activeCollectionId, showingSaved]);
 
   useEffect(()=>{
     if(!showingSaved)return;
@@ -222,7 +227,7 @@ export default function HomeScreen() {
   },[showingSaved,saved]);
   const filteredPlaces = useMemo(() => {
     const normQ = normalizeVietnamese(query);
-    return places.filter((p) => {
+    const list = places.filter((p) => {
       if (showingSaved && !saved[p.id]) return false;
       if ((activeReviewerSlug && !activeReviewer) || (activeCollectionId && !activeCollection)) return false;
       if (activeCollection) {
@@ -244,7 +249,13 @@ export default function HomeScreen() {
       );
       return hay.includes(normQ);
     });
-  }, [places, query, area, onlyOpen, onlyAc, priceFilter, showingSaved, saved, activeReviewer, activeCollection,activeReviewerSlug,activeCollectionId]);
+    if (sortNearby && userOrigin) {
+      return [...list].sort(
+        (a, b) => distanceMeters(userOrigin, [a.lng, a.lat]) - distanceMeters(userOrigin, [b.lng, b.lat]),
+      );
+    }
+    return list;
+  }, [places, query, area, onlyOpen, onlyAc, priceFilter, showingSaved, saved, activeReviewer, activeCollection, activeReviewerSlug, activeCollectionId, sortNearby, userOrigin]);
 
   const activePlace = filteredPlaces.find((p) => p.id === selectedId) ?? null;
   const savedCount = Object.keys(saved).length;
@@ -409,6 +420,22 @@ export default function HomeScreen() {
           </View>
 
           <View style={styles.advFilterRow}>
+            <Pressable
+              style={[styles.advPill, sortNearby && styles.advPillActive]}
+              onPress={() => {
+                if (sortNearby) {
+                  setSortNearby(false);
+                } else {
+                  setSortNearby(true);
+                  if (!userOrigin) {
+                    setLocateSignal((n) => n + 1);
+                    if (isMobile) setMobileTab('map');
+                  }
+                }
+              }}
+            >
+              <Text style={[styles.advPillText, sortNearby && styles.advPillTextActive]}>Gần tôi</Text>
+            </Pressable>
             <Pressable style={[styles.advPill, onlyOpen && styles.advPillActive]} onPress={() => setOnlyOpen(!onlyOpen)}>
               <Text style={[styles.advPillText, onlyOpen && styles.advPillTextActive]}>Đang mở</Text>
             </Pressable>
@@ -539,6 +566,11 @@ export default function HomeScreen() {
                     </div>
                     <div className="rmap-num" style={{ fontSize: 12, color: theme.textMuted }}>
                       {getReviewerCount(place)} reviewer · {place.videoCards.length} video
+                      {userOrigin && (
+                        <span style={{ color: theme.primary, fontWeight: 600 }}>
+                          {' · Cách bạn ' + formatRouteDistance(distanceMeters(userOrigin, [place.lng, place.lat]))}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -678,6 +710,8 @@ export default function HomeScreen() {
             <PlaceMap
               routeRef={routeRef}
               manualOrigin={manualOrigin}
+              locateSignal={locateSignal}
+              onOriginChange={setUserOrigin}
               places={filteredPlaces}
               directionsId={params.directions==='1'?placeParam:undefined}
               selectedId={selectedId}
@@ -734,6 +768,7 @@ export default function HomeScreen() {
                   </View>
                   <Text style={styles.mobilePopupMeta}>
                     {getReviewerCount(activePlace)} người review · {activePlace.videoCards.length} video
+                    {userOrigin ? ' · Cách bạn ' + formatRouteDistance(distanceMeters(userOrigin, [activePlace.lng, activePlace.lat])) : ''}
                   </Text>
                   <View style={{flexDirection:'row', gap:6, flexWrap:'wrap'}}>
                     {activePlace.directionsEnabled && (

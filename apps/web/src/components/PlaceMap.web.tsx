@@ -7,6 +7,7 @@ import { getReviewerCount } from '../data/mockData';
 import {
   buildGoogleMapsDirectionsUrl,
   consumeMapDirections,
+  distanceMeters,
   fetchDrivingRoute,
   formatRouteDistance,
   formatRouteDuration,
@@ -29,6 +30,8 @@ interface PlaceMapProps {
   isMobile: boolean;
   manualOrigin: React.MutableRefObject<[number, number] | null>;
   routeRef: React.Ref<(place: Place) => void>;
+  locateSignal?: number;
+  onOriginChange?: (coords: [number, number] | null) => void;
   onCamera?:(value:MapCameraTarget)=>void;
   cameraTarget?: MapCameraTarget | null;
   onSelectPlace: (id: string | null) => void;
@@ -106,6 +109,7 @@ function buildPopupDom(
   onDetail: () => void,
   onRoute: () => void,
   onClose: () => void,
+  distanceLabel?: string,
 ): HTMLDivElement {
   const card = document.createElement('div');
   card.className = 'rmap-popup-card';
@@ -157,7 +161,7 @@ function buildPopupDom(
 
   const meta = document.createElement('div');
   meta.style.cssText = 'font-size:12.5px;color:#575550;font-weight:500;font-variant-numeric:tabular-nums;';
-  meta.textContent = `${getReviewerCount(place)} người review · ${place.videoCards.length} video`;
+  meta.textContent = `${getReviewerCount(place)} người review · ${place.videoCards.length} video${distanceLabel ? ' · ' + distanceLabel : ''}`;
   right.appendChild(meta);
 
   const btnWrap = document.createElement('div');
@@ -241,7 +245,7 @@ export function PlaceMap({
   isMobile,
   onCamera,
   cameraTarget,
-  manualOrigin, routeRef, onSelectPlace,
+  manualOrigin, routeRef, locateSignal = 0, onOriginChange, onSelectPlace,
   onToggleSave,
   onOpenDetail,
   onFallbackList,
@@ -539,6 +543,11 @@ export function PlaceMap({
 
     if (isMobile || zoomTier === 'far') return;
 
+    const popupDistance =
+      userLocation && (phase === 'ready' || origin?.accuracy === null)
+        ? formatRouteDistance(distanceMeters(userLocation, [activePlace.lng, activePlace.lat]))
+        : '';
+
     const popupEl = buildPopupDom(
       activePlace,
       Boolean(saved[activePlace.id]),
@@ -548,6 +557,7 @@ export function PlaceMap({
         void handleRouteToPlace(activePlace);
       },
       () => callbacksRef.current.onSelectPlace(null),
+      popupDistance,
     );
 
     const screenPt = map.project([activePlace.lng, activePlace.lat]);
@@ -568,7 +578,7 @@ export function PlaceMap({
       .addTo(map);
     popup.getElement().style.zIndex = '100';
     popupRef.current = popup;
-  }, [validPlaces, selectedId, saved, isMobile, mapReady, zoomTier, picking, origin]);
+  }, [validPlaces, selectedId, saved, isMobile, mapReady, zoomTier, picking, origin, phase, userLocation]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -669,6 +679,19 @@ export function PlaceMap({
       void handleRouteToPlace(target);
     }
   }, [mapReady, directionsId, selectedId, validPlaces]);
+
+  useEffect(() => {
+    if (origin && (phase === 'ready' || origin.accuracy === null)) {
+      onOriginChange?.(origin.coords);
+    }
+  }, [origin, phase, onOriginChange]);
+
+  const lastLocateSignalRef = useRef(0);
+  useEffect(() => {
+    if (!mapReady || locateSignal <= 0 || locateSignal === lastLocateSignalRef.current) return;
+    lastLocateSignalRef.current = locateSignal;
+    locate(null);
+  }, [locateSignal, mapReady]);
 
   useEffect(() => {
     if (pendingRoutePlace && pendingRoutePlace.id !== selectedId) clearRoute();

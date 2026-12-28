@@ -64,6 +64,11 @@ assert.equal(new URL(WEB).hostname, 'localhost');
       await shot('manual-'+width);
       const manual = routes.at(-1);
       assert.notDeepEqual(manual,[106.699,10.788]);
+      if (width < 500) {
+        await click('Danh sách');
+        await page.locator('.rmap-place-row').first().click();
+        await page.locator('.rmap-user-dot').waitFor();
+      }
       await click('Chỉ đường');
       await see('500 m');
       assert.equal(routes.length,before+4);

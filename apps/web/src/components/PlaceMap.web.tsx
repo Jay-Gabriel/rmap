@@ -23,6 +23,7 @@ interface PlaceMapProps {
   selectedId: string | null;
   saved: Record<string, SaveKind>;
   isMobile: boolean;
+  manualOrigin: React.MutableRefObject<[number, number] | null>;
   routeRef: React.Ref<(place: Place) => void>;
   onCamera?:(value:MapCameraTarget)=>void;
   cameraTarget?: MapCameraTarget | null;
@@ -234,7 +235,7 @@ export function PlaceMap({
   isMobile,
   onCamera,
   cameraTarget,
-  routeRef, onSelectPlace,
+  manualOrigin, routeRef, onSelectPlace,
   onToggleSave,
   onOpenDetail,
   onFallbackList,
@@ -257,7 +258,8 @@ export function PlaceMap({
   const [mapError, setMapError] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [zoomTier, setZoomTier] = useState<'near' | 'far'>('near');
-  const [origin, setOrigin] = useState<{coords: [number, number]; accuracy: number | null} | null>(null);
+  const [origin, setOrigin] = useState<{coords: [number, number]; accuracy: number | null} | null>(() =>
+    manualOrigin.current ? {coords: manualOrigin.current, accuracy: null} : null);
   const userLocation = origin?.coords;
   const [phase, setPhase] = useState<'idle' | 'locating' | 'confirm' | 'pick' | 'ready'>('idle');
   const picking = phase === 'pick';
@@ -641,6 +643,7 @@ export function PlaceMap({
 
   function locate(place: Place | null) {
     const signal = resetRequest(place);
+    manualOrigin.current = null;
     setOrigin(null);
     setPhase('locating');
     function fail(message: string) {
@@ -679,6 +682,7 @@ export function PlaceMap({
     map.getContainer().classList.add('picking-origin');
     const pick = (event: import('maplibre-gl').MapMouseEvent) => {
       const point = event.lngLat.wrap().toArray();
+      manualOrigin.current = point;
       setOrigin({coords: point, accuracy: null});
       acceptOrigin(point, pendingRoutePlace);
     };
@@ -803,6 +807,7 @@ export function PlaceMap({
               </Pressable>
               <Pressable style={styles.secondaryAction} onPress={() => {
                 resetRequest(pendingRoutePlace);
+                manualOrigin.current = null;
                 setOrigin(null);
                 setPhase('pick');
                 landmarkPopupRef.current?.remove();

@@ -70,6 +70,7 @@ export default function HomeScreen() {
   const isTablet = width >= 860 && width < 1180;
 
   const [restore]=useState(()=>previous?.url===location.href?previous:undefined);
+  const manualOrigin = useRef<[number, number] | null>(null);
   const routeRef = useRef<((place: Place) => void) | null>(null);
   const camera=useRef<MapCameraTarget|null>(null);
   const [unavailable,setUnavailable]=useState(0);
@@ -650,6 +651,7 @@ export default function HomeScreen() {
           <View style={styles.mapStage}>
             <PlaceMap
               routeRef={routeRef}
+              manualOrigin={manualOrigin}
               places={filteredPlaces}
               selectedId={selectedId}
               saved={saved}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useImperativeHandle, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ArrowSquareOut, Crosshair, Minus, NavigationArrow, Plus, X } from '@phosphor-icons/react';
 import type { Place, SaveKind } from '../data/mockData';
@@ -23,6 +23,7 @@ interface PlaceMapProps {
   selectedId: string | null;
   saved: Record<string, SaveKind>;
   isMobile: boolean;
+  routeRef: React.Ref<(place: Place) => void>;
   onCamera?:(value:MapCameraTarget)=>void;
   cameraTarget?: MapCameraTarget | null;
   onSelectPlace: (id: string | null) => void;
@@ -233,7 +234,7 @@ export function PlaceMap({
   isMobile,
   onCamera,
   cameraTarget,
-  onSelectPlace,
+  routeRef, onSelectPlace,
   onToggleSave,
   onOpenDetail,
   onFallbackList,
@@ -256,7 +257,11 @@ export function PlaceMap({
   const [mapError, setMapError] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [zoomTier, setZoomTier] = useState<'near' | 'far'>('near');
-  const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
+  const [origin, setOrigin] = useState<{coords: [number, number]; accuracy: number | null} | null>(null);
+  const userLocation = origin?.coords;
+  const [phase, setPhase] = useState<'idle' | 'locating' | 'confirm' | 'pick' | 'ready'>('idle');
+  const picking = phase === 'pick';
+  useImperativeHandle(routeRef, () => handleRouteToPlace);
   const [activeRoute, setActiveRoute] = useState<{
     place: Place;
     distanceMeters: number;
@@ -330,6 +335,7 @@ export function PlaceMap({
             cat: initialPlace ? [initialPlace.lng, initialPlace.lat] : [106.6996, 10.776],
             placeCoords: validPlaces.map((p) => [p.lng, p.lat]),
             onPlace: ({ name, description, coordinates }) => {
+              if (map.getContainer().classList.contains('picking-origin')) return;
               callbacksRef.current.onSelectPlace(null);
               popupRef.current?.remove();
               popupRef.current = null;
@@ -477,7 +483,7 @@ export function PlaceMap({
     popupRef.current = null;
 
     const activePlace = validPlaces.find((p) => p.id === selectedId);
-    if (!activePlace) return;
+    if (!activePlace || picking) return;
 
     landmarkPopupRef.current?.remove();
     landmarkPopupRef.current = null;
@@ -523,7 +529,7 @@ export function PlaceMap({
       .addTo(map);
     popup.getElement().style.zIndex = '100';
     popupRef.current = popup;
-  }, [validPlaces, selectedId, saved, isMobile, mapReady, zoomTier]);
+  }, [validPlaces, selectedId, saved, isMobile, mapReady, zoomTier, picking, origin]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -557,7 +563,6 @@ export function PlaceMap({
     if (!map || !mapReady) return;
 
     const applyRouteLayer = () => {
-      if (!map.isStyleLoaded()) return;
       const sourceId = 'rmap-route';
       const data = activeRoute
         ? {
@@ -603,18 +608,10 @@ export function PlaceMap({
       );
     };
 
-    if (map.isStyleLoaded()) applyRouteLayer();
+    if (mapLoadedRef.current || map.isStyleLoaded()) applyRouteLayer();
     else map.once('style.load', applyRouteLayer);
+    return () => { map.off('style.load', applyRouteLayer); };
   }, [activeRoute, mapReady]);
-
-  useEffect(() => {
-    if (!routeError) return;
-    const timer = setTimeout(() => {
-      setRouteError(null);
-      setPendingRoutePlace(null);
-    }, 5000);
-    return () => clearTimeout(timer);
-  }, [routeError]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -626,34 +623,71 @@ export function PlaceMap({
     });
   }, [cameraTarget, mapReady]);
 
-  function requestUserLocation(): Promise<[number, number]> {
-    return new Promise((resolve, reject) => {
-      if (typeof navigator === 'undefined' || !navigator.geolocation) {
-        reject(new Error('Trình duyệt không hỗ trợ định vị GPS.'));
+  useEffect(() => {
+    if (pendingRoutePlace && pendingRoutePlace.id !== selectedId) clearRoute();
+  }, [selectedId, pendingRoutePlace]);
+
+  function resetRequest(place: Place | null) {
+    routeAbortRef.current?.abort();
+    const controller = new AbortController();
+    routeAbortRef.current = controller;
+    setPendingRoutePlace(place);
+    setActiveRoute(null);
+    setRouteError(null);
+    setRouteLoading(false);
+    setPhase('idle');
+    return controller.signal;
+  }
+
+  function locate(place: Place | null) {
+    const signal = resetRequest(place);
+    setOrigin(null);
+    setPhase('locating');
+    function fail(message: string) {
+      if (signal.aborted) return;
+      setPhase('idle');
+      setRouteError(message);
+    }
+    if (!navigator.geolocation) return fail('Trình duyệt không hỗ trợ định vị.');
+    navigator.geolocation.getCurrentPosition(({coords}) => {
+      if (signal.aborted) return;
+      const {latitude, longitude, accuracy} = coords;
+      if (!isValidCoord(latitude, longitude) || !Number.isFinite(accuracy) || accuracy < 0)
+        return fail('Không đọc được vị trí của bạn.');
+      const point: [number, number] = [longitude, latitude];
+      setOrigin({coords: point, accuracy});
+      if (accuracy > 100) {
+        mapRef.current?.easeTo({center: point, zoom: 14, duration: 300});
+        setPhase('confirm');
         return;
       }
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const { latitude, longitude } = pos.coords;
-          if (!isValidCoord(latitude, longitude)) {
-            reject(new Error('Không đọc được tọa độ vị trí của bạn.'));
-            return;
-          }
-          const coords: [number, number] = [longitude, latitude];
-          setUserLocation(coords);
-          resolve(coords);
-        },
-        (err) => {
-          if (err.code === err.PERMISSION_DENIED) {
-            reject(new Error('Bạn chưa cấp quyền vị trí. Hãy bật GPS hoặc mở Google Maps.'));
-          } else {
-            reject(new Error('Không lấy được vị trí GPS lúc này.'));
-          }
-        },
-        { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
-      );
-    });
+      acceptOrigin(point, place);
+    }, err => fail(err.code === 1 ? 'Bạn chưa cấp quyền vị trí.' :
+      err.code === 3 ? 'Đã hết thời gian định vị.' : 'Không lấy được vị trí lúc này.'),
+      {enableHighAccuracy: true, maximumAge: 0, timeout: 15000});
   }
+
+  function acceptOrigin(point: [number, number], place: Place | null) {
+    setPhase('ready');
+    if (place) void drawRouteFromOrigin(point, place);
+    else mapRef.current?.easeTo({center: point, zoom: 15.2, duration: 420});
+  }
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !picking) return;
+    map.getContainer().classList.add('picking-origin');
+    const pick = (event: import('maplibre-gl').MapMouseEvent) => {
+      const point = event.lngLat.wrap().toArray();
+      setOrigin({coords: point, accuracy: null});
+      acceptOrigin(point, pendingRoutePlace);
+    };
+    map.on('click', pick);
+    return () => {
+      map.getContainer().classList.remove('picking-origin');
+      map.off('click', pick);
+    };
+  }, [picking, pendingRoutePlace]);
 
   async function drawRouteFromOrigin(origin: [number, number], place: Place) {
     routeAbortRef.current?.abort();
@@ -673,7 +707,7 @@ export function PlaceMap({
         bounds.extend(origin);
         bounds.extend([place.lng, place.lat]);
         for (const pt of result.coordinates) bounds.extend(pt);
-        map.fitBounds(bounds, { padding: { top: 100, bottom: 80, left: 60, right: 60 }, maxZoom: 16, duration: 500 });
+        map.fitBounds(bounds, { padding: { top: isMobile ? 230 : 130, bottom: isMobile ? 125 : 80, left: 60, right: 60 }, maxZoom: 16, duration: 500 });
       }
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -683,26 +717,16 @@ export function PlaceMap({
     }
   }
 
-  async function handleRouteToPlace(place: Place) {
-    routeAbortRef.current?.abort();
-    setRouteError(null);
-    setPendingRoutePlace(place);
-    setRouteLoading(true);
-    try {
-      const origin = userLocation ?? (await requestUserLocation());
-      await drawRouteFromOrigin(origin, place);
-    } catch (err) {
-      setRouteLoading(false);
-      setRouteError(err instanceof Error ? err.message : 'Không lấy được vị trí GPS lúc này.');
-    }
+  function handleRouteToPlace(place: Place) {
+    if (origin?.accuracy === null) {
+      resetRequest(place);
+      acceptOrigin(origin.coords, place);
+    } else locate(place);
   }
 
   function clearRoute() {
-    routeAbortRef.current?.abort();
-    setActiveRoute(null);
-    setRouteError(null);
-    setPendingRoutePlace(null);
-    setRouteLoading(false);
+    resetRequest(null);
+    if (phase === 'confirm') setOrigin(null);
   }
 
   function handleZoom(delta: number) {
@@ -711,17 +735,9 @@ export function PlaceMap({
     map.easeTo({ zoom: map.getZoom() + delta, duration: 220 });
   }
 
-  async function handleLocate() {
-    const map = mapRef.current;
-    if (!map) return;
-    setRouteError(null);
-    try {
-      const coords = await requestUserLocation();
-      map.easeTo({ center: coords, zoom: 15.2, duration: 420 });
-    } catch (err) {
-      setRouteError(err instanceof Error ? err.message : 'Không lấy được vị trí của bạn.');
-    }
-  }
+  const accuracyText = origin?.accuracy == null ? 'Điểm xuất phát đã chọn' :
+    'Sai số khoảng ' + Math.ceil(origin.accuracy) + ' m';
+  const warning = phase === 'confirm';
 
   if (mapError) {
     return (
@@ -738,13 +754,14 @@ export function PlaceMap({
     <View style={styles.wrapper}>
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
 
-      {(routeLoading || routeError || activeRoute) && (
-        <View style={styles.routeBannerWrap} pointerEvents="box-none">
-          <View style={[styles.routeBanner, Boolean(routeError) && styles.routeBannerError]}>
+      {(phase !== 'idle' || routeError || activeRoute) && (
+        <View style={[styles.routeBannerWrap, isMobile && {top: 104}]} pointerEvents="box-none">
+          <View style={[styles.routeBanner, (warning || !!routeError) && styles.routeBannerError]}>
             <View style={styles.routeInfo}>
               <NavigationArrow size={16} color={routeError ? '#A15C07' : theme.primary} weight="fill" />
-              {routeLoading ? (
-                <Text style={styles.routeTitle}>Đang tìm vị trí & vẽ đường đi...</Text>
+              {phase === 'locating' || picking || routeLoading ? (
+                <Text style={styles.routeTitle}>{picking ? 'Chạm bản đồ để chọn điểm xuất phát' :
+                  routeLoading ? 'Đang vẽ đường đi…' : 'Đang tìm vị trí…'}</Text>
               ) : routeError ? (
                 <Text style={styles.routeErrorText} numberOfLines={2}>{routeError}</Text>
               ) : activeRoute ? (
@@ -753,10 +770,15 @@ export function PlaceMap({
                     Đến {activeRoute.place.name}
                   </Text>
                   <Text style={styles.routeMeta}>
-                    {formatRouteDistance(activeRoute.distanceMeters)} · {formatRouteDuration(activeRoute.durationSeconds)}
+                    {formatRouteDistance(activeRoute.distanceMeters)} · {formatRouteDuration(activeRoute.durationSeconds)} · {accuracyText}
                   </Text>
                 </View>
-              ) : null}
+              ) : (
+                <View style={styles.routeTextWrap}>
+                  <Text style={styles.routeTitle}>{origin?.accuracy == null ? accuracyText : 'Vị trí của bạn · ' + accuracyText}</Text>
+                  {warning && <Text style={styles.routeErrorText}>Vị trí có thể chưa chính xác.</Text>}
+                </View>
+              )}
             </View>
             <View style={styles.routeActions}>
               {(activeRoute || (routeError && pendingRoutePlace)) && (
@@ -775,6 +797,22 @@ export function PlaceMap({
                 <X size={16} color={theme.textSecondary} />
               </Pressable>
             </View>
+            {!picking && !routeLoading && <View style={styles.locationActions}>
+              <Pressable onPress={() => locate(pendingRoutePlace)} style={styles.secondaryAction}>
+                <Text style={styles.routeTitle}>Định vị lại</Text>
+              </Pressable>
+              <Pressable style={styles.secondaryAction} onPress={() => {
+                resetRequest(pendingRoutePlace);
+                setOrigin(null);
+                setPhase('pick');
+                landmarkPopupRef.current?.remove();
+              }}>
+                <Text style={styles.routeTitle}>Chọn trên bản đồ</Text>
+              </Pressable>
+              {warning && origin && <Pressable style={styles.gmapsBtn} onPress={() => acceptOrigin(origin.coords, pendingRoutePlace)}>
+                <Text style={styles.gmapsBtnText}>Dùng vị trí này</Text>
+              </Pressable>}
+            </View>}
           </View>
         </View>
       )}
@@ -782,9 +820,7 @@ export function PlaceMap({
       <View style={[styles.controlsCol, isMobile && selectedId ? styles.controlsColRaised : null]}>
         <Pressable
           style={[styles.ctrlBtn, userLocation && styles.ctrlBtnActive]}
-          onPress={() => {
-            void handleLocate();
-          }}
+          onPress={() => locate(pendingRoutePlace)}
           accessibilityLabel="Vị trí của tôi"
         >
           <Crosshair size={18} color={userLocation ? '#2563EB' : theme.textPrimary} weight="regular" />
@@ -815,7 +851,7 @@ const styles = StyleSheet.create({
     left: 16,
     right: 16,
     alignItems: 'center',
-    zIndex: 90,
+    zIndex: 110,
   },
   routeBanner: {
     width: '100%',
@@ -823,7 +859,8 @@ const styles = StyleSheet.create({
     backgroundColor: theme.surface,
     borderWidth: 1,
     borderColor: theme.border,
-    borderRadius: 999,
+    borderRadius: 18,
+    flexWrap: 'wrap',
     paddingVertical: 10,
     paddingHorizontal: 14,
     flexDirection: 'row',
@@ -835,6 +872,8 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 4 },
   },
+  locationActions: { width: '100%', flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  secondaryAction: { paddingHorizontal: 10, paddingVertical: 8, borderRadius: 16, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border },
   routeBannerError: {
     backgroundColor: '#FFFBEB',
     borderColor: '#FCD34D',

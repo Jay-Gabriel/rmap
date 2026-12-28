@@ -2,19 +2,20 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import {
-  Bookmark,
-  ChevronDown,
-  ChevronRight,
+  ArrowSquareOut,
+  BookmarkSimple,
+  CaretDown,
+  CaretRight,
   Coins,
-  ExternalLink,
   List,
-  Map,
+  MagnifyingGlass,
   MapPin,
-  Search,
+  MapTrifold,
   User,
   X,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { AccountSwitcher } from '../src/components/AccountSwitcher';
+import { DitherAvatar } from '../src/components/DitherAvatar';
 import { OnekoCat } from '../src/components/OnekoCat.web';
 import { PlaceDetailModal } from '../src/components/PlaceDetailModal';
 import { PlaceMap, type MapCameraTarget } from '../src/components/PlaceMap.web';
@@ -27,7 +28,7 @@ import {
   type Place,
   type SaveKind,
 } from '../src/data/mockData';
-import { VIETNAM_REGIONS } from '../src/data/vietnamProvinces';
+import { initialRegion, VIETNAM_REGIONS } from '../src/data/vietnamProvinces';
 import { api, useRMapStore } from '../src/lib/rmapStore';
 import { loadSavedPlaces, persistSavedPlaces } from '../src/lib/savedPlaces';
 import { injectRmapGlobalStyles } from '../src/styles/rmapWebCss';
@@ -56,6 +57,7 @@ export default function HomeScreen() {
     reviewer?: string | string[];
     collection?: string | string[];
     place?: string | string[];
+    directions?: string;
     tab?: string | string[];
   }>();
   const reviewerParam = Array.isArray(params.reviewer) ? params.reviewer[0] : params.reviewer;
@@ -68,7 +70,7 @@ export default function HomeScreen() {
   const isMobile = width < 860;
   const isTablet = width >= 860 && width < 1180;
 
-  const [restore]=useState(()=>previous?.url===location.href?previous:undefined);
+  const [restore]=useState(()=>!params.directions && previous?.url===location.href?previous:undefined);
   const camera=useRef<MapCameraTarget|null>(null);
   const [unavailable,setUnavailable]=useState(0);
   function visit(path:string){
@@ -89,7 +91,7 @@ export default function HomeScreen() {
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [onlyAc, setOnlyAc] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<'area' | 'price' | 'city' | null>(null);
-  const [activeRegion, setActiveRegion] = useState(VIETNAM_REGIONS[1]);
+  const [activeRegion, setActiveRegion] = useState(initialRegion);
   const [cityQuery, setCityQuery] = useState('');
   const [cameraTarget, setCameraTarget] = useState<MapCameraTarget | null>(null);
   const [activeReviewerSlug, setActiveReviewerSlug] = useState<string | null>(null);
@@ -255,7 +257,7 @@ export default function HomeScreen() {
           <View key={rev.slug} style={styles.reviewerGroupCard}>
             <View style={styles.reviewerGroupHeader}>
               <View style={styles.reviewerGroupIdentity}>
-                <Image source={{ uri: rev.avatarUrl || "./rmap/assets/building.png" }} style={styles.reviewerGroupAvatar} />
+                <DitherAvatar seed={rev.slug} src={rev.avatarUrl || null} size={36} alt={rev.name} />
                 <View style={styles.reviewerGroupMeta}>
                   <Text style={styles.reviewerGroupName} numberOfLines={1}>{rev.name}</Text>
                   <Text style={styles.reviewerGroupHandle} numberOfLines={1}>
@@ -268,7 +270,7 @@ export default function HomeScreen() {
                 onPress={() => visit(`/reviewers/${rev.slug}`)}
               >
                 <Text style={styles.openReviewerBtnText}>Xem trang</Text>
-                <ExternalLink size={12} color={theme.primary} strokeWidth={2.2} />
+                <ArrowSquareOut size={13} color={theme.primary} weight="bold" />
               </Pressable>
             </View>
 
@@ -291,7 +293,7 @@ export default function HomeScreen() {
                         <Text style={styles.colFilterTitle} numberOfLines={1}>{col.title}</Text>
                         <Text style={styles.colFilterSub}>{validCount} quán · lọc trên bản đồ</Text>
                       </View>
-                      <ChevronRight size={17} color={isSelected ? theme.primary : theme.textSecondary} />
+                      <CaretRight size={15} color={isSelected ? theme.primary : theme.textMuted} weight="bold" />
                     </Pressable>
                     {idx < rev.collections.length - 1 && <View style={styles.colDivider} />}
                   </View>
@@ -306,14 +308,10 @@ export default function HomeScreen() {
 
   const sidebarContent = (
     <View style={[styles.sidebar, isTablet && styles.sidebarTablet]}>
-      <View style={styles.heroHeading}>
-        <Image source={titleCatImg} style={styles.titleCatImg} resizeMode="contain" />
-      </View>
-
       {!showingCollections && (
         <>
           <div className="rmap-search-wrap" style={webSearchWrapStyle}>
-            <Search size={19} color={theme.textSecondary} strokeWidth={1.8} />
+            <MagnifyingGlass size={17} color={theme.textMuted} weight="regular" />
             <input
               ref={searchInputRef}
               className="rmap-search-input"
@@ -326,7 +324,7 @@ export default function HomeScreen() {
               onChange={(e) => {
                 if (!searchComposingRef.current) setQuery(e.currentTarget.value);
               }}
-              placeholder="Tìm quán, món hoặc người review"
+              placeholder={initialRegion.id === "op1" ? "Bản thử Ocean Park 1 · Tìm quán" : "Tìm quán, món hoặc người review"}
               style={webSearchInputStyle}
             />
             {query.length > 0 && (
@@ -349,12 +347,12 @@ export default function HomeScreen() {
                 onPress={() => setOpenDropdown(openDropdown === 'area' ? null : 'area')}
               >
                 <View style={styles.dropdownLeft}>
-                  <MapPin size={16} color={theme.textPrimary} strokeWidth={1.8} />
-                  <Text style={styles.dropdownLabel} numberOfLines={1}>
+                  <MapPin size={14} color={area !== 'all' ? theme.primary : theme.textSecondary} weight={area !== 'all' ? 'fill' : 'regular'} />
+                  <Text style={[styles.dropdownLabel, area !== 'all' && styles.advPillTextActive]} numberOfLines={1}>
                     {area === 'all' ? 'Khu vực' : area}
                   </Text>
                 </View>
-                <ChevronDown size={16} color={theme.textSecondary} />
+                <CaretDown size={13} color={area !== 'all' ? theme.primary : theme.textMuted} weight="bold" />
               </Pressable>
               {openDropdown === 'area' && (
                 <View style={styles.dropdownMenu}>
@@ -377,12 +375,12 @@ export default function HomeScreen() {
                 onPress={() => setOpenDropdown(openDropdown === 'price' ? null : 'price')}
               >
                 <View style={styles.dropdownLeft}>
-                  <Coins size={16} color={theme.textPrimary} strokeWidth={1.8} />
-                  <Text style={styles.dropdownLabel} numberOfLines={1}>
+                  <Coins size={14} color={priceFilter !== 'all' ? theme.primary : theme.textSecondary} weight={priceFilter !== 'all' ? 'fill' : 'regular'} />
+                  <Text style={[styles.dropdownLabel, priceFilter !== 'all' && styles.advPillTextActive]} numberOfLines={1}>
                     {priceFilter === 'all' ? 'Mức giá' : priceFilter === 'under60' ? '≤ 60k' : '≤ 100k'}
                   </Text>
                 </View>
-                <ChevronDown size={16} color={theme.textSecondary} />
+                <CaretDown size={13} color={priceFilter !== 'all' ? theme.primary : theme.textMuted} weight="bold" />
               </Pressable>
               {openDropdown === 'price' && (
                 <View style={styles.dropdownMenu}>
@@ -427,7 +425,7 @@ export default function HomeScreen() {
             <Text style={styles.chipLinkText}>Xem trang</Text>
           </Pressable>
           <Pressable onPress={clearReviewerFilter} style={styles.chipCloseBtn} accessibilityLabel="Bỏ lọc">
-            <X size={14} color={theme.primary} strokeWidth={2.4} />
+            <X size={13} color={theme.primary} weight="bold" />
           </Pressable>
         </View>
       )}
@@ -467,7 +465,7 @@ export default function HomeScreen() {
               </Pressable>
             </View>
           ) : (
-            filteredPlaces.map((place, index) => {
+            filteredPlaces.map((place) => {
               const isSelected = place.id === selectedId;
               const isSaved = Boolean(saved[place.id]);
               return (
@@ -481,11 +479,11 @@ export default function HomeScreen() {
                   style={{
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 14,
-                    padding: '12px 12px',
-                    borderRadius: isSelected ? 18 : 14,
+                    gap: 10,
+                    padding: 8,
+                    borderRadius: 16,
                     cursor: 'pointer',
-                    borderBottom: !isSelected && index < filteredPlaces.length - 1 ? '1px solid #EDDFD2' : '1px solid transparent',
+                    marginBottom: 4,
                   }}
                 >
                   <img
@@ -493,16 +491,17 @@ export default function HomeScreen() {
                     alt={place.name}
                     loading="lazy"
                     style={{
-                      width: 124,
-                      height: 92,
-                      borderRadius: 14,
+                      width: 96,
+                      height: 76,
+                      borderRadius: 8,
                       objectFit: 'cover',
                       flexShrink: 0,
+                      background: theme.surfaceMuted,
                     }}
                   />
-                  <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
                     <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 }}>
-                      <div style={{ fontSize: 16, fontWeight: 700, color: theme.textPrimary, lineHeight: 1.25 }}>
+                      <div style={{ fontSize: 14.5, fontWeight: 600, color: theme.textPrimary, lineHeight: 1.25, letterSpacing: '-0.01em' }}>
                         {place.name}
                       </div>
                       <Pressable
@@ -510,26 +509,28 @@ export default function HomeScreen() {
                           e.stopPropagation();
                           toggleSave(place.id);
                         }}
+                        accessibilityLabel="Lưu quán"
                         style={styles.bookmarkBtn}
                       >
-                        <Bookmark
-                          size={18}
-                          color={isSaved ? theme.primary : theme.textSecondary}
-                          fill={isSaved ? theme.primary : 'none'}
-                          strokeWidth={1.8}
-                        />
+                        <span key={isSaved ? 'saved' : 'unsaved'} className={isSaved ? 'rmap-save-burst' : undefined} style={{ display: 'grid' }}>
+                          <BookmarkSimple
+                            size={17}
+                            color={isSaved ? theme.primary : theme.textMuted}
+                            weight={isSaved ? 'fill' : 'regular'}
+                          />
+                        </span>
                       </Pressable>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, color: theme.textSecondary }}>
-                      <MapPin size={13} color={theme.textSecondary} />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12.5, color: theme.textSecondary }}>
+                      <MapPin size={12} color={theme.textMuted} weight="regular" />
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {place.shortStreet}
                       </span>
                     </div>
-                    <div style={{ fontSize: 13, color: theme.textSecondary, fontWeight: 500 }}>
+                    <div className="rmap-num" style={{ fontSize: 12.5, color: theme.textPrimary, fontWeight: 500 }}>
                       {formatPriceRange(place)}
                     </div>
-                    <div style={{ fontSize: 12, color: theme.textSecondary }}>
+                    <div className="rmap-num" style={{ fontSize: 12, color: theme.textMuted }}>
                       {getReviewerCount(place)} reviewer · {place.videoCards.length} video
                     </div>
                   </div>
@@ -578,14 +579,14 @@ export default function HomeScreen() {
                 style={styles.cityWrap}
                 onPress={() => setOpenDropdown(openDropdown === 'city' ? null : 'city')}
               >
-                <MapPin size={16} color={theme.primary} strokeWidth={2} />
+                <MapPin size={15} color={theme.primary} weight="fill" />
                 <Text style={styles.cityText}>{activeRegion.label}</Text>
-                <ChevronDown size={14} color={theme.textSecondary} />
+                <CaretDown size={13} color={theme.textMuted} weight="bold" />
               </Pressable>
               {openDropdown === 'city' && (
                 <View style={styles.cityMenu}>
                   <View style={styles.citySearchBox}>
-                    <Search size={14} color={theme.textSecondary} />
+                    <MagnifyingGlass size={14} color={theme.textMuted} />
                     <input
                       ref={cityInputRef}
                       autoFocus
@@ -637,7 +638,6 @@ export default function HomeScreen() {
                 </View>
               )}
             </View>
-            <View style={styles.headerDivider} />
             <AccountSwitcher />
           </View>
         </View>
@@ -650,6 +650,7 @@ export default function HomeScreen() {
           <View style={styles.mapStage}>
             <PlaceMap
               places={filteredPlaces}
+              directionsId={params.directions==='1'?placeParam:undefined}
               selectedId={selectedId}
               saved={saved}
               isMobile={isMobile}
@@ -667,19 +668,19 @@ export default function HomeScreen() {
                   {activeCollectionId && !activeCollection?.placeIds.length?'Bộ không còn quán khả dụng':activeCollection ? `${activeReviewer.name} · ${activeCollection.title}` : activeReviewer.name}
                 </Text>
                 <Pressable onPress={clearReviewerFilter} style={styles.chipCloseBtn} accessibilityLabel="Bỏ lọc">
-                  <X size={14} color={theme.primary} strokeWidth={2.4} />
+                  <X size={13} color={theme.primary} weight="bold" />
                 </Pressable>
               </View>
             )}
 
             {isMobile && (
               <View style={styles.mobileSearchFloat}>
-                <Search size={17} color={theme.textSecondary} />
+                <MagnifyingGlass size={17} color={theme.textMuted} />
                 <TextInput
                   style={styles.mobileSearchInput}
                   value={query}
                   onChangeText={setQuery}
-                  placeholder="Tìm quán, món hoặc người review"
+                  placeholder={initialRegion.id === "op1" ? "Bản thử Ocean Park 1 · Tìm quán" : "Tìm quán, món hoặc người review"}
                   placeholderTextColor={theme.textSecondary}
                 />
                 {query.length > 0 && (
@@ -743,15 +744,15 @@ export default function HomeScreen() {
       {isMobile && (
         <View style={styles.bottomNav}>
           {([
-            { id: 'map', label: 'Bản đồ', Icon: Map },
+            { id: 'map', label: 'Bản đồ', Icon: MapTrifold },
             { id: 'list', label: 'Danh sách', Icon: List },
-            { id: 'saved', label: 'Đã lưu', Icon: Bookmark },
+            { id: 'saved', label: 'Đã lưu', Icon: BookmarkSimple },
             { id: 'profile', label: 'Đối tác', Icon: User },
           ] as const).map(({ id, label, Icon }) => {
             const active = mobileTab === id;
             return (
               <Pressable key={id} style={styles.bottomNavBtn} onPress={() => setMobileTab(id)}>
-                <Icon size={20} color={active ? theme.primary : theme.textSecondary} strokeWidth={2} />
+                <Icon size={20} color={active ? theme.primary : theme.textSecondary} weight={active ? 'fill' : 'regular'} />
                 <Text style={[styles.bottomNavText, active && styles.bottomNavTextActive]}>{label}</Text>
               </Pressable>
             );
@@ -776,22 +777,22 @@ export default function HomeScreen() {
 const webSearchWrapStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
-  gap: 10,
-  height: 50,
-  background: '#FFFCF7',
-  border: '1px solid #EDDFD2',
-  borderRadius: 26,
-  padding: '0 16px',
-  boxShadow: '0 4px 14px rgba(91, 48, 20, 0.06)',
+  gap: 8,
+  height: 40,
+  background: theme.surfaceMuted,
+  border: '1px solid transparent',
+  borderRadius: 12,
+  padding: '0 12px',
 };
 
 const webSearchInputStyle: React.CSSProperties = {
   flex: 1,
+  minWidth: 0,
   border: 'none',
   background: 'transparent',
-  fontSize: 14,
-  color: '#472313',
-  fontFamily: "'Be Vietnam Pro', 'Nunito Sans', sans-serif",
+  fontSize: 13.5,
+  color: theme.textPrimary,
+  fontFamily: "'Be Vietnam Pro', system-ui, sans-serif",
 };
 
 const webCityInputStyle: React.CSSProperties = {
@@ -801,51 +802,48 @@ const webCityInputStyle: React.CSSProperties = {
   border: 'none',
   background: 'transparent',
   fontSize: 13,
-  color: '#472313',
-  fontFamily: "'Be Vietnam Pro', 'Nunito Sans', sans-serif",
+  color: theme.textPrimary,
+  fontFamily: "'Be Vietnam Pro', system-ui, sans-serif",
 };
 
 const styles = StyleSheet.create({
-  page: { flex: 1, height: '100dvh' as never, width: '100%', backgroundColor: '#FFFDF9', overflow: 'hidden' },
-  header: { height: 72, backgroundColor: '#FFFDF9', borderBottomWidth: 1, borderBottomColor: theme.border, paddingHorizontal: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', zIndex: 60 },
-  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 32 },
-  logoWrap: { width: 146, height: 48, justifyContent: 'center' },
-  logoImg: { width: 132, height: 44 },
-  navRow: { flexDirection: 'row', alignItems: 'center', gap: 30 },
-  navItem: { height: 72, justifyContent: 'center', position: 'relative' },
-  navText: { fontSize: 15, fontWeight: '500', color: theme.textSecondary, fontFamily: 'Be Vietnam Pro' },
-  navTextActive: { color: theme.primary, fontWeight: '700' },
-  navUnderline: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 3.5, borderRadius: 99, backgroundColor: theme.primary },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 14, zIndex: 50 },
+  page: { flex: 1, height: '100dvh' as never, width: '100%', backgroundColor: theme.background, overflow: 'hidden' },
+  header: { height: 56, backgroundColor: theme.surface, borderBottomWidth: 1, borderBottomColor: theme.border, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', zIndex: 60 },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 28 },
+  logoWrap: { width: 108, height: 36, justifyContent: 'center' },
+  logoImg: { width: 102, height: 34 },
+  navRow: { flexDirection: 'row', alignItems: 'center', gap: 24 },
+  navItem: { height: 56, justifyContent: 'center', position: 'relative' },
+  navText: { fontSize: 14, fontWeight: '500', color: theme.textSecondary, fontFamily: 'Be Vietnam Pro' },
+  navTextActive: { color: theme.textPrimary, fontWeight: '600' },
+  navUnderline: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 2, borderRadius: 99, backgroundColor: theme.primary },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 16, zIndex: 50 },
   cityDropdownWrap: { position: 'relative' },
-  cityWrap: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 6, paddingHorizontal: 8, borderRadius: 12 },
-  cityMenu: { position: 'absolute', top: 42, right: 0, width: 240, backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderColor: theme.border, padding: 8, gap: 6, shadowColor: '#5B3014', shadowOpacity: 0.14, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, zIndex: 80 },
-  citySearchBox: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: theme.background, borderWidth: 1, borderColor: theme.border, borderRadius: 12, paddingHorizontal: 10, height: 36 },
+  cityWrap: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 999, backgroundColor: theme.surfaceMuted },
+  cityMenu: { position: 'absolute', top: 40, right: 0, width: 240, backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderColor: theme.border, padding: 8, gap: 6, shadowColor: '#161615', shadowOpacity: 0.12, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, zIndex: 80 },
+  citySearchBox: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: theme.surfaceMuted, borderRadius: 10, paddingHorizontal: 10, height: 34 },
   cityList: { maxHeight: 280 },
   cityEmpty: { fontSize: 13, color: theme.textSecondary, textAlign: 'center', paddingVertical: 14 },
-  cityText: { fontSize: 14, fontWeight: '600', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
-  headerDivider: { width: 1, height: 22, backgroundColor: theme.border },
+  cityText: { fontSize: 13, fontWeight: '500', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
   main: { flex: 1 },
-  mainDesktop: { flexDirection: 'row', height: 'calc(100dvh - 72px)' as never },
-  sidebar: { width: 'clamp(360px, 28vw, 450px)' as never, height: '100%', backgroundColor: theme.background, borderRightWidth: 1, borderRightColor: theme.border, paddingHorizontal: 20, paddingTop: 12, gap: 12, zIndex: 30 },
-  sidebarTablet: { width: 340 },
-  heroHeading: { width: '100%', height: 92, justifyContent: 'center', alignItems: 'center' },
-  titleCatImg: { width: '100%', height: 90 },
+  mainDesktop: { flexDirection: 'row', height: 'calc(100dvh - 56px)' as never },
+  sidebar: { width: 'clamp(356px, 26vw, 416px)' as never, height: '100%', backgroundColor: theme.background, borderRightWidth: 1, borderRightColor: theme.border, paddingHorizontal: 16, paddingTop: 14, gap: 10, zIndex: 30 },
+  sidebarTablet: { width: 332 },
   clearBtn: { padding: 4 },
-  dropdownRow: { flexDirection: 'row', gap: 10, zIndex: 35 },
+  dropdownRow: { flexDirection: 'row', gap: 6, zIndex: 35 },
   dropdownWrap: { flex: 1, position: 'relative' },
-  dropdownBtn: { height: 44, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, borderRadius: 14, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  dropdownBtnActive: { borderColor: theme.primary, backgroundColor: theme.surfaceHover },
-  dropdownLeft: { flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 },
+  dropdownBtn: { height: 34, backgroundColor: theme.surfaceMuted, borderRadius: 10, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  dropdownBtnActive: { backgroundColor: theme.surfaceSelected },
+  dropdownLeft: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 },
   dropdownLabel: { fontSize: 13, fontWeight: '500', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
-  dropdownMenu: { position: 'absolute', top: 50, left: 0, right: 0, backgroundColor: theme.surface, borderRadius: 14, borderWidth: 1, borderColor: theme.border, padding: 6, shadowColor: '#5B3014', shadowOpacity: 0.12, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, zIndex: 50 },
-  dropdownOption: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10 },
+  dropdownMenu: { position: 'absolute', top: 40, left: 0, right: 0, backgroundColor: theme.surface, borderRadius: 14, borderWidth: 1, borderColor: theme.border, padding: 6, shadowColor: '#161615', shadowOpacity: 0.12, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, zIndex: 50 },
+  dropdownOption: { paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8 },
   dropdownOptionActive: { backgroundColor: theme.surfaceSelected },
   dropdownOptionText: { fontSize: 13, color: theme.textPrimary, fontWeight: '500', fontFamily: 'Be Vietnam Pro' },
-  advFilterRow: { flexDirection: 'row', gap: 8 },
-  advPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border },
-  advPillActive: { backgroundColor: theme.surfaceSelected, borderColor: theme.primary },
-  advPillText: { fontSize: 12, fontWeight: '500', color: theme.textSecondary, fontFamily: 'Be Vietnam Pro' },
+  advFilterRow: { flexDirection: 'row', gap: 6 },
+  advPill: { height: 30, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 999, backgroundColor: theme.surfaceMuted },
+  advPillActive: { backgroundColor: theme.surfaceSelected },
+  advPillText: { fontSize: 12.5, fontWeight: '500', color: theme.textSecondary, fontFamily: 'Be Vietnam Pro' },
   advPillTextActive: { color: theme.primary, fontWeight: '600' },
   activeFilterChip: {
     flexDirection: 'row',
@@ -853,8 +851,6 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     gap: 6,
     backgroundColor: theme.surfaceSelected,
-    borderWidth: 1,
-    borderColor: theme.primary,
     borderRadius: 999,
     paddingLeft: 12,
     paddingRight: 8,
@@ -874,70 +870,61 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: theme.surface,
   },
-  chipLinkText: { fontSize: 11, fontWeight: '700', color: theme.primary, fontFamily: 'Be Vietnam Pro' },
+  chipLinkText: { fontSize: 11, fontWeight: '600', color: theme.primary, fontFamily: 'Be Vietnam Pro' },
   chipCloseBtn: { padding: 2 },
-  collectionsListWrap: { gap: 14, paddingTop: 2 },
+  collectionsListWrap: { gap: 12, paddingTop: 2 },
   reviewerGroupCard: {
-    backgroundColor: '#FDF4E7',
+    backgroundColor: theme.surface,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#EEDFCF',
-    padding: 14,
-    gap: 10,
+    borderColor: theme.border,
+    padding: 12,
+    gap: 8,
   },
   reviewerGroupHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   reviewerGroupIdentity: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 },
-  reviewerGroupAvatar: { width: 36, height: 36, borderRadius: 999, borderWidth: 1.5, borderColor: '#FFFFFF' },
   reviewerGroupMeta: { flex: 1, minWidth: 0, gap: 1 },
-  reviewerGroupName: { fontSize: 14, fontWeight: '700', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
-  reviewerGroupHandle: { fontSize: 11, color: theme.textSecondary, fontFamily: 'Be Vietnam Pro' },
+  reviewerGroupName: { fontSize: 14, fontWeight: '600', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
+  reviewerGroupHandle: { fontSize: 12, color: theme.textMuted, fontFamily: 'Be Vietnam Pro' },
   openReviewerBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: theme.surface,
-    borderWidth: 1,
-    borderColor: theme.border,
+    backgroundColor: theme.surfaceMuted,
   },
-  openReviewerBtnText: { fontSize: 11, fontWeight: '700', color: theme.primary, fontFamily: 'Be Vietnam Pro' },
+  openReviewerBtnText: { fontSize: 12, fontWeight: '600', color: theme.primary, fontFamily: 'Be Vietnam Pro' },
   reviewerColList: { gap: 2 },
   colFilterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 8,
+    paddingVertical: 7,
     paddingHorizontal: 6,
-    borderRadius: 12,
+    borderRadius: 10,
   },
   colFilterRowActive: { backgroundColor: theme.surfaceSelected },
-  colFoodIcon: { width: 42, height: 36 },
+  colFoodIcon: { width: 38, height: 34 },
   colFilterText: { flex: 1, minWidth: 0, gap: 1 },
-  colFilterTitle: { fontSize: 13, fontWeight: '700', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
-  colFilterSub: { fontSize: 11, color: theme.textSecondary, fontFamily: 'Be Vietnam Pro' },
-  colDivider: { height: 1, backgroundColor: '#E8D8C8' },
+  colFilterTitle: { fontSize: 13, fontWeight: '600', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
+  colFilterSub: { fontSize: 12, color: theme.textMuted, fontFamily: 'Be Vietnam Pro' },
+  colDivider: { height: 1, backgroundColor: theme.border },
   mobileReviewerChip: {
     position: 'absolute',
-    top: 70,
+    top: 66,
     left: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     backgroundColor: theme.surfaceSelected,
-    borderWidth: 1,
-    borderColor: theme.primary,
     borderRadius: 999,
     paddingLeft: 12,
     paddingRight: 8,
     paddingVertical: 6,
     maxWidth: '88%',
     zIndex: 28,
-    shadowColor: '#5B3014',
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
   },
   mobileProfileBtn: {
     backgroundColor: theme.primary,
@@ -946,35 +933,35 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     marginTop: 6,
   },
-  listHeadingRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 2 },
-  listHeading: { fontSize: 19, fontWeight: '700', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
-  listCount: { fontSize: 12, color: theme.textSecondary, fontWeight: '500' },
-  savedNote: { fontSize: 12, color: theme.textSecondary, backgroundColor: theme.surface, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: theme.border },
-  bookmarkBtn: { padding: 4 },
+  listHeadingRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 4 },
+  listHeading: { fontSize: 15, fontWeight: '600', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro', letterSpacing: -0.2 },
+  listCount: { fontSize: 12, color: theme.textMuted, fontWeight: '500', fontVariant: ['tabular-nums'] },
+  savedNote: { fontSize: 12, color: theme.textMuted },
+  bookmarkBtn: { padding: 4, borderRadius: 8 },
   emptyBox: { alignItems: 'center', paddingVertical: 28, gap: 10 },
-  emptyCat: { width: 84, height: 84 },
-  emptyTitle: { fontSize: 15, fontWeight: '600', color: theme.textPrimary, textAlign: 'center', fontFamily: 'Be Vietnam Pro' },
-  resetBtn: { backgroundColor: theme.primary, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999 },
-  resetBtnText: { color: '#FFFFFF', fontWeight: '600', fontSize: 14 },
+  emptyCat: { width: 76, height: 76 },
+  emptyTitle: { fontSize: 14, fontWeight: '500', color: theme.textSecondary, textAlign: 'center', fontFamily: 'Be Vietnam Pro' },
+  resetBtn: { backgroundColor: theme.primary, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999 },
+  resetBtnText: { color: '#FFFFFF', fontWeight: '600', fontSize: 13.5 },
   mapStage: { flex: 1, position: 'relative' },
-  mobileSearchFloat: { position: 'absolute', top: 14, left: 12, right: 12, height: 48, borderRadius: 24, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 8, zIndex: 30, shadowColor: '#5B3014', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
+  mobileSearchFloat: { position: 'absolute', top: 12, left: 12, right: 12, height: 44, borderRadius: 12, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.borderStrong, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8, zIndex: 30 },
   mobileSearchInput: { flex: 1, fontSize: 14, color: theme.textPrimary },
-  mobilePopupCard: { position: 'absolute', left: 12, right: 12, bottom: 16, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderRadius: 20, padding: 12, borderWidth: 1, borderColor: theme.border, zIndex: 30, shadowColor: '#5B3014', shadowOpacity: 0.16, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } },
-  mobilePopupImg: { width: 88, height: 76, borderRadius: 14 },
-  mobilePopupInfo: { flex: 1, gap: 4 },
+  mobilePopupCard: { position: 'absolute', left: 12, right: 12, bottom: 12, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: theme.surface, borderRadius: 18, padding: 10, borderWidth: 1, borderColor: theme.border, zIndex: 30, shadowColor: '#161615', shadowOpacity: 0.12, shadowRadius: 20, shadowOffset: { width: 0, height: 8 } },
+  mobilePopupImg: { width: 88, height: 74, borderRadius: 8, backgroundColor: theme.surfaceMuted },
+  mobilePopupInfo: { flex: 1, gap: 3 },
   mobilePopupTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  mobilePopupTitle: { flex: 1, fontSize: 16, fontWeight: '700', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
-  mobilePopupMeta: { fontSize: 13, color: theme.textSecondary },
-  mobileDetailBtn: { alignSelf: 'flex-start', backgroundColor: theme.primary, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, marginTop: 2 },
-  mobileDetailBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
+  mobilePopupTitle: { flex: 1, fontSize: 15, fontWeight: '600', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
+  mobilePopupMeta: { fontSize: 12.5, color: theme.textSecondary, fontVariant: ['tabular-nums'] },
+  mobileDetailBtn: { alignSelf: 'flex-start', backgroundColor: theme.primary, paddingHorizontal: 13, paddingVertical: 7, borderRadius: 999, marginTop: 2 },
+  mobileDetailBtnText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '600' },
   mobileSheet: { flex: 1, backgroundColor: theme.background },
   mobileProfile: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8, backgroundColor: theme.background },
-  mobileProfileCat: { width: 220, height: 80 },
-  mobileProfileName: { fontSize: 20, fontWeight: '700', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
+  mobileProfileCat: { width: 200, height: 74 },
+  mobileProfileName: { fontSize: 19, fontWeight: '600', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
   mobileProfileSub: { fontSize: 13, color: theme.textSecondary, textAlign: 'center', fontFamily: 'Be Vietnam Pro' },
-  mobileProfileHint: { fontSize: 12, color: theme.textSecondary, textAlign: 'center', marginTop: 8, fontFamily: 'Be Vietnam Pro' },
-  bottomNav: { height: 62, backgroundColor: theme.surface, borderTopWidth: 1, borderTopColor: theme.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
-  bottomNavBtn: { alignItems: 'center', justifyContent: 'center', gap: 3, flex: 1, height: '100%' },
+  mobileProfileHint: { fontSize: 12, color: theme.textMuted, textAlign: 'center', marginTop: 8, fontFamily: 'Be Vietnam Pro' },
+  bottomNav: { height: 56, backgroundColor: theme.surface, borderTopWidth: 1, borderTopColor: theme.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
+  bottomNavBtn: { alignItems: 'center', justifyContent: 'center', gap: 2, flex: 1, height: '100%' },
   bottomNavText: { fontSize: 11, fontWeight: '500', color: theme.textSecondary },
   bottomNavTextActive: { color: theme.primary, fontWeight: '600' },
 });

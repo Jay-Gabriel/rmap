@@ -76,3 +76,14 @@ export function formatRouteDuration(seconds: number): string {
 export function buildGoogleMapsDirectionsUrl(lat: number, lng: number): string {
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${lat},${lng}`)}`;
 }
+
+// Only a click in this tab can start GPS. Reloading or sharing a URL cannot.
+let requestedPlace: string | undefined;
+export function requestMapDirections(id: string) {
+  requestedPlace = id;
+}
+export function consumeMapDirections(id: string) {
+  if (requestedPlace !== id) return false;
+  requestedPlace = undefined;
+  return true;
+}

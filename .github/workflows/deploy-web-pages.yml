@@ -16,8 +16,6 @@ concurrency:
 
 jobs:
   build:
-    # Keep the last working site until a public API endpoint is configured.
-    if: startsWith(vars.EXPO_PUBLIC_API_URL, 'https://')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,7 +30,11 @@ jobs:
         env:
           EXPO_BASE_URL: /rmap
           EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
+          EXPO_PUBLIC_GOVAP_PREVIEW: ${{ startsWith(vars.EXPO_PUBLIC_API_URL, 'https://') && '' || '1' }}
         run: npx expo export --platform web
+      - name: Bundle static Gò Vấp preview when no public API is configured
+        if: ${{ !startsWith(vars.EXPO_PUBLIC_API_URL, 'https://') }}
+        run: cp -r apps/web/govap-pages/. apps/web/dist/
       - name: Add SPA fallback and nojekyll
         run: |
           cp apps/web/dist/index.html apps/web/dist/404.html

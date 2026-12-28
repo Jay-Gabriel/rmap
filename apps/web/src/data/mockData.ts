@@ -34,6 +34,7 @@ export interface VideoCard {
   reviewerName: string;
   reviewerHandle: string;
   tiktokUrl: string;
+  thumbnailUrl?: string;
   reviewer_id: string;
   video_key: string;
   note: string;

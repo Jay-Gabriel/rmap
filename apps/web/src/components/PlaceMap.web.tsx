@@ -1,14 +1,17 @@
+import { initialRegion } from '../data/vietnamProvinces';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Crosshair, ExternalLink, Minus, Navigation, Plus, X } from 'lucide-react';
+import { ArrowSquareOut, Crosshair, Minus, NavigationArrow, Plus, X } from '@phosphor-icons/react';
 import type { Place, SaveKind } from '../data/mockData';
 import { getReviewerCount } from '../data/mockData';
 import {
   buildGoogleMapsDirectionsUrl,
+  consumeMapDirections,
   fetchDrivingRoute,
   formatRouteDistance,
   formatRouteDuration,
 } from '../lib/routing';
+import { publicAsset } from '../lib/rmapStore';
 import { getStyleURL, mountRMap, type RMapController } from '../rmap';
 import { theme } from '../theme';
 
@@ -22,6 +25,7 @@ interface PlaceMapProps {
   places: Place[];
   selectedId: string | null;
   saved: Record<string, SaveKind>;
+  directionsId?: string;
   isMobile: boolean;
   onCamera?:(value:MapCameraTarget)=>void;
   cameraTarget?: MapCameraTarget | null;
@@ -36,53 +40,33 @@ function isValidCoord(lat: number, lng: number): boolean {
 }
 
 function sanitizeImageUrl(url: string): string {
-  if (url.startsWith('https://') || url.startsWith('./') || url.startsWith('/')) return url;
+  if (url.startsWith('https://') || url.startsWith('./')) return url;
+  if (url.startsWith('/')) return publicAsset(url);
   return './rmap/assets/building.png';
 }
 
 function createBookmarkSvg(isSaved: boolean): SVGSVGElement {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('width', '18');
-  svg.setAttribute('height', '18');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('fill', isSaved ? '#FF6545' : 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '2');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('width', '17');
+  svg.setAttribute('height', '17');
+  svg.setAttribute('viewBox', '0 0 256 256');
+  svg.setAttribute('fill', isSaved ? '#F25433' : 'none');
   const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', 'm19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z');
-  svg.appendChild(path);
-  return svg;
-}
-
-function createSparksSvg(): SVGSVGElement {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('class', 'rmap-pin-sparks');
-  svg.setAttribute('width', '32');
-  svg.setAttribute('height', '24');
-  svg.setAttribute('viewBox', '0 0 32 24');
-  svg.setAttribute('fill', 'none');
-  for (const d of ['M5 18L10 6', 'M15 16L22 9', 'M21 21L29 18']) {
-    const p = document.createElementNS(ns, 'path');
-    p.setAttribute('d', d);
-    p.setAttribute('stroke', '#FF6545');
-    p.setAttribute('stroke-width', '3');
-    p.setAttribute('stroke-linecap', 'round');
-    svg.appendChild(p);
+  path.setAttribute('d', 'M184,32H72A16,16,0,0,0,56,48V224a8,8,0,0,0,12.24,6.78L128,193.43l59.77,37.35A8,8,0,0,0,200,224V48A16,16,0,0,0,184,32Z');
+  if (!isSaved) {
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '18');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
   }
+  svg.appendChild(path);
   return svg;
 }
 
 function buildMarkerDom(place: Place, isSelected: boolean): HTMLDivElement {
   const wrap = document.createElement('div');
   wrap.className = `rmap-pin-container ${isSelected ? 'is-selected' : ''}`;
-
-  if (isSelected) {
-    wrap.appendChild(createSparksSvg());
-  }
 
   const tooltip = document.createElement('div');
   tooltip.className = 'rmap-pin-tooltip';
@@ -92,7 +76,7 @@ function buildMarkerDom(place: Place, isSelected: boolean): HTMLDivElement {
   const body = document.createElement('div');
   body.className = 'rmap-pin-body';
   const img = document.createElement('img');
-  img.src = sanitizeImageUrl(place.coverImageUrl);
+  img.src = publicAsset(place.category === 'cafe' ? '/pins/drink.svg' : '/pins/meal.svg');
   img.alt = place.name;
   img.loading = 'lazy';
   img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
@@ -127,7 +111,7 @@ function buildPopupDom(
   const img = document.createElement('img');
   img.src = sanitizeImageUrl(place.coverImageUrl);
   img.alt = place.name;
-  img.style.cssText = 'width:124px;height:96px;border-radius:14px;object-fit:cover;flex-shrink:0;';
+  img.style.cssText = 'width:108px;height:86px;border-radius:8px;object-fit:cover;flex-shrink:0;background:#F3EEE7;';
   card.appendChild(img);
 
   const right = document.createElement('div');
@@ -137,17 +121,17 @@ function buildPopupDom(
   top.style.cssText = 'display:flex;align-items:flex-start;justify-content:space-between;gap:6px;';
 
   const title = document.createElement('div');
-  title.style.cssText = 'font-size:16px;font-weight:700;color:#472313;line-height:1.25;';
+  title.style.cssText = 'font-size:15px;font-weight:600;color:#161615;line-height:1.25;letter-spacing:-0.01em;';
   title.textContent = place.name;
   top.appendChild(title);
 
   const actions = document.createElement('div');
-  actions.style.cssText = 'display:flex;align-items:center;gap:4px;flex-shrink:0;';
+  actions.style.cssText = 'display:flex;align-items:center;gap:2px;flex-shrink:0;';
 
   const saveBtn = document.createElement('button');
   saveBtn.type = 'button';
   saveBtn.setAttribute('aria-label', 'Lưu quán');
-  saveBtn.style.cssText = `border:none;background:transparent;cursor:pointer;padding:2px;color:${isSaved ? '#FF6545' : '#846858'};`;
+  saveBtn.style.cssText = `border:none;background:transparent;cursor:pointer;padding:4px;border-radius:8px;display:grid;place-items:center;color:${isSaved ? '#F25433' : '#575550'};`;
   saveBtn.appendChild(createBookmarkSvg(isSaved));
   saveBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -158,7 +142,7 @@ function buildPopupDom(
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.setAttribute('aria-label', 'Đóng');
-  closeBtn.style.cssText = 'border:none;background:transparent;cursor:pointer;padding:2px 4px;color:#846858;font-size:14px;font-weight:600;line-height:1;';
+  closeBtn.style.cssText = 'border:none;background:transparent;cursor:pointer;padding:4px 5px;border-radius:8px;color:#575550;font-size:13px;font-weight:600;line-height:1;';
   closeBtn.textContent = '✕';
   closeBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -170,16 +154,17 @@ function buildPopupDom(
   right.appendChild(top);
 
   const meta = document.createElement('div');
-  meta.style.cssText = 'font-size:13px;color:#846858;font-weight:500;';
+  meta.style.cssText = 'font-size:12.5px;color:#575550;font-weight:500;font-variant-numeric:tabular-nums;';
   meta.textContent = `${getReviewerCount(place)} người review · ${place.videoCards.length} video`;
   right.appendChild(meta);
 
   const btnWrap = document.createElement('div');
-  btnWrap.style.cssText = 'margin-top:2px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+  btnWrap.style.cssText = 'margin-top:3px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
   const detailBtn = document.createElement('button');
   detailBtn.type = 'button';
+  detailBtn.className = 'rmap-btn-primary';
   detailBtn.style.cssText =
-    'border:none;background:#FF6545;color:#FFFFFF;font:600 12.5px/1 "Be Vietnam Pro",sans-serif;padding:9px 13px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;';
+    'font:600 12.5px/1 "Be Vietnam Pro",system-ui,sans-serif;padding:8px 12px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;';
   detailBtn.textContent = 'Xem chi tiết ›';
   detailBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -190,8 +175,9 @@ function buildPopupDom(
   if (place.directionsEnabled) {
     const routeBtn = document.createElement('button');
     routeBtn.type = 'button';
+    routeBtn.className = 'rmap-btn-surface';
     routeBtn.style.cssText =
-      'border:1px solid #EDDFD2;background:#FFF9F1;color:#472313;font:600 12.5px/1 "Be Vietnam Pro",sans-serif;padding:8px 12px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;';
+      'font:600 12.5px/1 "Be Vietnam Pro",system-ui,sans-serif;padding:8px 11px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;';
     routeBtn.textContent = 'Chỉ đường';
     routeBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -221,14 +207,14 @@ function buildLandmarkPopupDom(
   top.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
 
   const title = document.createElement('div');
-  title.style.cssText = 'font-size:15px;font-weight:700;color:#472313;line-height:1.25;';
+  title.style.cssText = 'font-size:15px;font-weight:600;color:#161615;line-height:1.25;';
   title.textContent = name;
   top.appendChild(title);
 
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.setAttribute('aria-label', 'Đóng');
-  closeBtn.style.cssText = 'border:none;background:transparent;cursor:pointer;padding:2px 4px;color:#846858;font-size:14px;font-weight:600;';
+  closeBtn.style.cssText = 'border:none;background:transparent;cursor:pointer;padding:2px 4px;color:#575550;font-size:13px;font-weight:600;';
   closeBtn.textContent = '✕';
   closeBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -238,7 +224,7 @@ function buildLandmarkPopupDom(
   card.appendChild(top);
 
   const desc = document.createElement('div');
-  desc.style.cssText = 'font-size:13px;line-height:1.45;color:#846858;';
+  desc.style.cssText = 'font-size:13px;line-height:1.45;color:#575550;';
   desc.textContent = description;
   card.appendChild(desc);
 
@@ -247,6 +233,7 @@ function buildLandmarkPopupDom(
 
 export function PlaceMap({
   places,
+  directionsId,
   selectedId,
   saved,
   isMobile,
@@ -305,8 +292,8 @@ export function PlaceMap({
         const map = new maplibregl.Map({
           container: containerRef.current,
           style: getStyleURL(),
-          center: [106.6996, 10.7775],
-          zoom: 14.25,
+          center: [initialRegion.target.lng, initialRegion.target.lat],
+          zoom: initialRegion.id === 'govap' && isMobile ? 12.35 : initialRegion.target.zoom,
           antialias: false,
           fadeDuration: 0,
           pixelRatio: Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 1.5),
@@ -366,6 +353,7 @@ export function PlaceMap({
                 anchor: preferRight ? 'left' : 'right',
                 offset: preferRight ? [34, -36] : [-34, -36],
                 maxWidth: '320px',
+                focusAfterOpen: false,
               })
                 .setLngLat(coordinates)
                 .setDOMContent(dom)
@@ -437,7 +425,7 @@ export function PlaceMap({
         const el = document.createElement('button');
         el.type = 'button';
         el.style.cssText =
-          'width:44px;height:44px;border-radius:999px;border:3px solid #FFFCF7;background:#FF6545;color:#FFFFFF;font:700 14px/1 "Be Vietnam Pro",sans-serif;box-shadow:0 6px 16px rgba(91,48,20,0.22);cursor:pointer;';
+          'width:40px;height:40px;border-radius:999px;border:2.5px solid #FFFFFF;background:#F25433;color:#FFFFFF;font:600 13.5px/1 "Be Vietnam Pro",system-ui,sans-serif;box-shadow:0 4px 12px rgba(22,22,21,0.18);cursor:pointer;font-variant-numeric:tabular-nums;';
         el.textContent = String(group.length);
         el.addEventListener('click', () => {
           map.easeTo({ center: [avgLng, avgLat], zoom: 14.2, duration: 360 });
@@ -532,8 +520,9 @@ export function PlaceMap({
       closeButton: false,
       closeOnClick: false,
       anchor: preferRightSide ? 'left' : 'right',
-      offset: preferRightSide ? [52, -48] : [-52, -48],
+      offset: preferRightSide ? [50, -48] : [-50, -48],
       maxWidth: '380px',
+      focusAfterOpen: false,
     })
       .setLngLat([activePlace.lng, activePlace.lat])
       .setDOMContent(popupEl)
@@ -574,7 +563,6 @@ export function PlaceMap({
     if (!map || !mapReady) return;
 
     const applyRouteLayer = () => {
-      if (!map.isStyleLoaded()) return;
       const sourceId = 'rmap-route';
       const data = activeRoute
         ? {
@@ -604,7 +592,7 @@ export function PlaceMap({
           type: 'line',
           source: sourceId,
           layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': '#FFFCF7', 'line-width': 10, 'line-opacity': 0.95 },
+          paint: { 'line-color': '#FFFFFF', 'line-width': 10, 'line-opacity': 0.96 },
         },
         beforeId,
       );
@@ -614,14 +602,15 @@ export function PlaceMap({
           type: 'line',
           source: sourceId,
           layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': '#FF6545', 'line-width': 6, 'line-opacity': 0.96 },
+          paint: { 'line-color': '#F25433', 'line-width': 6, 'line-opacity': 0.96 },
         },
         beforeId,
       );
     };
 
-    if (map.isStyleLoaded()) applyRouteLayer();
+    if (mapLoadedRef.current || map.isStyleLoaded()) applyRouteLayer();
     else map.once('style.load', applyRouteLayer);
+    return () => { map.off("style.load", applyRouteLayer); };
   }, [activeRoute, mapReady]);
 
   useEffect(() => {
@@ -642,6 +631,14 @@ export function PlaceMap({
       duration: 650,
     });
   }, [cameraTarget, mapReady]);
+
+  useEffect(() => {
+    if (!mapReady || !directionsId || selectedId !== directionsId) return;
+    const target = validPlaces.find(place => place.id === directionsId);
+    if (target?.directionsEnabled && consumeMapDirections(target.id)) {
+      void handleRouteToPlace(target);
+    }
+  }, [mapReady, directionsId, selectedId, validPlaces]);
 
   function requestUserLocation(): Promise<[number, number]> {
     return new Promise((resolve, reject) => {
@@ -702,13 +699,17 @@ export function PlaceMap({
 
   async function handleRouteToPlace(place: Place) {
     routeAbortRef.current?.abort();
+    const request = new AbortController();
+    routeAbortRef.current = request;
+    setActiveRoute(null);
     setRouteError(null);
     setPendingRoutePlace(place);
     setRouteLoading(true);
     try {
       const origin = userLocation ?? (await requestUserLocation());
-      await drawRouteFromOrigin(origin, place);
+      if (!request.signal.aborted) await drawRouteFromOrigin(origin, place);
     } catch (err) {
+      if (request.signal.aborted) return;
       setRouteLoading(false);
       setRouteError(err instanceof Error ? err.message : 'Không lấy được vị trí GPS lúc này.');
     }
@@ -756,10 +757,10 @@ export function PlaceMap({
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
 
       {(routeLoading || routeError || activeRoute) && (
-        <View style={styles.routeBannerWrap} pointerEvents="box-none">
+        <View style={[styles.routeBannerWrap, isMobile && {top: 68}]} pointerEvents="box-none">
           <View style={[styles.routeBanner, Boolean(routeError) && styles.routeBannerError]}>
             <View style={styles.routeInfo}>
-              <Navigation size={16} color={routeError ? '#D97706' : theme.primary} strokeWidth={2.2} />
+              <NavigationArrow size={16} color={routeError ? '#A15C07' : theme.primary} weight="fill" />
               {routeLoading ? (
                 <Text style={styles.routeTitle}>Đang tìm vị trí & vẽ đường đi...</Text>
               ) : routeError ? (
@@ -785,7 +786,7 @@ export function PlaceMap({
                   }}
                 >
                   <Text style={styles.gmapsBtnText}>Google Maps</Text>
-                  <ExternalLink size={13} color="#FFFFFF" strokeWidth={2.2} />
+                  <ArrowSquareOut size={13} color="#FFFFFF" weight="bold" />
                 </Pressable>
               )}
               <Pressable style={styles.routeCloseBtn} onPress={clearRoute} accessibilityLabel="Đóng chỉ đường">
@@ -796,7 +797,7 @@ export function PlaceMap({
         </View>
       )}
 
-      <View style={styles.controlsCol}>
+      <View style={[styles.controlsCol, isMobile && selectedId ? styles.controlsColRaised : null]}>
         <Pressable
           style={[styles.ctrlBtn, userLocation && styles.ctrlBtnActive]}
           onPress={() => {
@@ -804,15 +805,15 @@ export function PlaceMap({
           }}
           accessibilityLabel="Vị trí của tôi"
         >
-          <Crosshair size={18} color={userLocation ? '#2563EB' : theme.textPrimary} strokeWidth={2} />
+          <Crosshair size={18} color={userLocation ? '#2563EB' : theme.textPrimary} weight="regular" />
         </Pressable>
         <View style={styles.zoomGroup}>
           <Pressable style={styles.zoomBtn} onPress={() => handleZoom(1)} accessibilityLabel="Phóng to">
-            <Plus size={18} color={theme.textPrimary} strokeWidth={2} />
+            <Plus size={17} color={theme.textPrimary} weight="bold" />
           </Pressable>
           <View style={styles.zoomDivider} />
           <Pressable style={styles.zoomBtn} onPress={() => handleZoom(-1)} accessibilityLabel="Thu nhỏ">
-            <Minus size={18} color={theme.textPrimary} strokeWidth={2} />
+            <Minus size={17} color={theme.textPrimary} weight="bold" />
           </Pressable>
         </View>
       </View>
@@ -822,12 +823,13 @@ export function PlaceMap({
 
 const styles = StyleSheet.create({
   wrapper: { flex: 1, position: 'relative', overflow: 'hidden', backgroundColor: theme.mapLand },
-  controlsCol: { position: 'absolute', right: 20, bottom: 38, gap: 10, zIndex: 70 },
-  ctrlBtn: { width: 42, height: 42, borderRadius: 999, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, alignItems: 'center', justifyContent: 'center', shadowColor: '#5B3014', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
+  controlsCol: { position: 'absolute', right: 16, bottom: 36, gap: 10, zIndex: 70 },
+  controlsColRaised: { bottom: 128 },
+  ctrlBtn: { width: 40, height: 40, borderRadius: 999, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, alignItems: 'center', justifyContent: 'center', shadowColor: '#161615', shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 2 } },
   ctrlBtnActive: { borderColor: '#93C5FD', backgroundColor: '#EFF6FF' },
   routeBannerWrap: {
     position: 'absolute',
-    top: 18,
+    top: 16,
     left: 16,
     right: 16,
     alignItems: 'center',
@@ -835,21 +837,21 @@ const styles = StyleSheet.create({
   },
   routeBanner: {
     width: '100%',
-    maxWidth: 560,
+    maxWidth: 540,
     backgroundColor: theme.surface,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: theme.border,
     borderRadius: 999,
-    paddingVertical: 11,
-    paddingHorizontal: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
-    shadowColor: '#5B3014',
-    shadowOpacity: 0.16,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 6 },
+    shadowColor: '#161615',
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 4 },
   },
   routeBannerError: {
     backgroundColor: '#FFFBEB',
@@ -872,8 +874,8 @@ const styles = StyleSheet.create({
   },
   gmapsBtnText: { fontSize: 12.5, fontWeight: '600', color: '#FFFFFF' },
   routeCloseBtn: { padding: 6, borderRadius: 999 },
-  zoomGroup: { backgroundColor: theme.surface, borderRadius: 22, borderWidth: 1, borderColor: theme.border, overflow: 'hidden', shadowColor: '#5B3014', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
-  zoomBtn: { width: 42, height: 40, alignItems: 'center', justifyContent: 'center' },
+  zoomGroup: { backgroundColor: theme.surface, borderRadius: 20, borderWidth: 1, borderColor: theme.border, overflow: 'hidden', shadowColor: '#161615', shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 2 } },
+  zoomBtn: { width: 40, height: 38, alignItems: 'center', justifyContent: 'center' },
   zoomDivider: { height: 1, backgroundColor: theme.border, marginHorizontal: 8 },
   errorBox: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.background, padding: 24 },
   errorTitle: { fontSize: 15, fontWeight: '600', color: theme.textPrimary, marginBottom: 12 },

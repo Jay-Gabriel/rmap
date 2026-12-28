@@ -1,6 +1,7 @@
+import { requestMapDirections } from '../../src/lib/routing';
 import {router,useLocalSearchParams} from 'expo-router';
 import {useState} from 'react';
-import {Bookmark,Navigation,Copy,MapPin,Clock,Tag,Car,Wind,PawPrint,Baby,Map as MapIcon} from 'lucide-react';
+import {Baby,BookmarkSimple,Car,Clock,Copy,MapPin,MapTrifold,NavigationArrow,PawPrint,Tag,Wind} from '@phosphor-icons/react';
 import {api,useRMapStore} from '../../src/lib/rmapStore';
 import {loadSavedPlaces,persistSavedPlaces} from '../../src/lib/savedPlaces';
 import {Clip,Notice,Page,PlaceArt} from '../../src/components/Profile';
@@ -11,7 +12,7 @@ const reasons={wrong_branch:'Sai chi nhánh',closed:'Đóng cửa',price_or_name
 const unit:Record<string,string>={dish:'món',drink:'đồ uống',person:'người'};
 export default function Branch(){
   const {id,reviewer,collection}=useLocalSearchParams<{id:string;reviewer?:string;collection?:string}>();
-  const {places,getReviewerBySlug,getPlaceById,error,loading}=useRMapStore();
+  const {places,getPlaceById,error,loading}=useRMapStore();
   const p=getPlaceById(id);
   const [saved,setSaved]=useState(()=>loadSavedPlaces().data);
   const [msg,setMsg]=useState('');
@@ -34,49 +35,47 @@ export default function Branch(){
     setMsg(persistSavedPlaces(next)?'':'Chỉ lưu tạm trên thiết bị');
   }
   const prices=[p.priceMinVnd,p.priceMaxVnd].filter(n=>n!=null).map(n=>n!.toLocaleString('vi-VN')+'đ');
-  return <Page title="Chi nhánh" action={<button onClick={save} aria-label="Lưu"><Bookmark size={18} fill={saved[p.id]?'currentColor':'none'}/>{saved[p.id]==='liked'?'Thích':saved[p.id]?'Đã lưu':'Lưu'}</button>}>
-    <div className="bento">
-      <div className="lead">
-        <div className="hero">
-          <PlaceArt place={p}/>
-          <div><strong>{{cafe:'Cà phê',restaurant:'Nhà hàng',fast_food:'Đồ ăn nhanh'}[p.category]} · {p.area}</strong>
-            <h1>{p.brandName} · {p.branchLabel}</h1></div>
-        </div>
-        <div className="rail">
-          <div className="row">
-            <div className="row faces">{authors.slice(0,4).map(slug=>{
-              const r=getReviewerBySlug(slug);
-              return r&&<button className="avatar" aria-label={r.name} key={slug} onClick={()=>router.push('/reviewers/'+slug)}>
-                {r.avatarUrl?<img className="photo" src={r.avatarUrl} alt=""/>:r.name[0]}</button>;
-            })}</div>
-            <button onClick={()=>document.getElementById('reviews')?.scrollIntoView()}>{clips.length} video từ {authors.length} reviewer</button>
-          </div>
-          <p style={{margin:'8px 0 14px'}}>{p.summaryText}</p>
-      <div className="row">{p.purposeTags.map(t=><span className="chip" key={t}>{({'hoc-lam-viec':'Học/Làm việc','hen-ho':'Hẹn hò','tu-tap':'Tụ tập','chup-anh':'Chụp ảnh','gia-dinh':'Gia đình','nhau-dem':'Nhậu đêm'} as Record<string,string>)[t]??t}</span>)}</div>
-        </div>
+  const known=(Object.keys(icons) as (keyof typeof icons)[]).filter(k=>['yes','no'].includes(p.amenities[k]));
+  const unverified=!p.verifiedAt || p.verifiedAt==='chưa xác minh';
+  const summary=p.summaryText?.trim();
+  const showSummary=summary && !/^GV\d+\s*·|^Bản thử nội bộ/.test(summary);
+  return <Page title="Chi nhánh" mapUrl={'/?'+map} action={<button onClick={save} aria-label="Lưu"><BookmarkSimple size={18} weight={saved[p.id]?'fill':'regular'} color={saved[p.id]?'#F25433':'#575550'}/>{saved[p.id]==='liked'?'Thích':saved[p.id]?'Đã lưu':'Lưu'}</button>}>
+    <div className="intro">
+      <div>
+        <span className="eyebrow">{{cafe:'Cà phê',restaurant:'Nhà hàng',fast_food:'Đồ ăn nhanh'}[p.category]} &nbsp;/&nbsp; {p.area}</span>
+        <h1>{p.brandName || p.name}</h1>
+        <div className="address"><MapPin/><span>{p.address}</span><button title="Sao chép địa chỉ" aria-label="Sao chép địa chỉ" onClick={async()=>{try{await navigator.clipboard.writeText(p.address);setMsg('Đã sao chép địa chỉ')}catch{setMsg('Không sao chép được')}}}><Copy size={18}/></button></div>
       </div>
-      <aside className="panel details">
-        <h2>Thông tin chi nhánh</h2>
-        <div><MapPin/><span>{p.address}</span><button title="Sao chép địa chỉ" aria-label="Sao chép địa chỉ" onClick={async()=>{try{await navigator.clipboard.writeText(p.address);setMsg('Đã sao chép địa chỉ')}catch{setMsg('Không sao chép được')}}}><Copy size={18}/></button></div>
-        {p.openingHoursText&&<div><Clock/>{p.openingHoursText}{p.isOpenNow===true&&<strong>Đang mở</strong>}</div>}
-        <div><Tag/>{prices.length?prices.join(' – ')+(p.priceUnit?' / '+unit[p.priceUnit]:''):'Chưa rõ giá'}</div>
-        <small>Kiểm tra lần cuối {p.verifiedAt} · Giá trong clip có thể đã thay đổi.</small>
-        <h3>Tiện ích</h3>
-        <div className="features">{(Object.keys(icons) as (keyof typeof icons)[]).map(k=>{
-          const Icon=icons[k];
-          return <span key={k}><Icon/>{amenities[k]}<b data-value={p.amenities[k]}>{{yes:'Có',no:'Không',unknown:'Chưa rõ'}[p.amenities[k]]}</b></span>;
-        })}</div>
-        <div className="row">{p.directionsEnabled?<a className="primary" target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.mapsQuery)}><Navigation size={18}/>Chỉ đường</a>:<small>Tạm ngừng chỉ đường</small>}
+      <div className="row actions">{p.directionsEnabled?<button className="primary" onClick={()=>{
+        requestMapDirections(p.id);
+        router.push('/?place='+encodeURIComponent(p.id)+'&directions=1');
+      }}><NavigationArrow size={17} weight="fill"/>Chỉ đường</button>:<small>Tạm ngừng chỉ đường</small>}
           {p.shopeefoodUrl&&<a className="outline" href={p.shopeefoodUrl} target="_blank" rel="noreferrer">ShopeeFood ↗</a>}
-          <button className="outline" onClick={()=>router.push('/?'+map)}><MapIcon size={18}/>Xem bản đồ</button>
+          <button className="outline" onClick={()=>router.push('/?'+map)}><MapTrifold size={17}/>Xem bản đồ</button>
         </div>
-      </aside>
     </div>
-    <section id="reviews" style={{scrollMarginTop:72}}><div className="row"><h2>Video review TikTok</h2></div>
-      <div className="tiles">{clips.map(v=><Clip key={v.id} place={p} v={v} author/>)}</div></section>
+    {(showSummary || p.openingHoursText || prices.length>0 || known.length>0 || p.purposeTags.length>0) &&
+      <div className="facts">
+        {showSummary && <p>{summary}</p>}
+        {p.openingHoursText && <span><Clock/>{p.openingHoursText}{p.isOpenNow===true && <strong>Đang mở</strong>}</span>}
+        {prices.length>0 && <span><Tag/>{prices.join(' – ')}{p.priceUnit && ' / '+unit[p.priceUnit]}</span>}
+        {known.map(k=>{
+          const Icon=icons[k];
+          return <span key={k}><Icon/>{p.amenities[k]==='no'?'Không có ':''}{amenities[k]}</span>;
+        })}
+        {p.purposeTags.length>0 && <div className="row">{p.purposeTags.map(t=><span className="chip" key={t}>{({'hoc-lam-viec':'Học/Làm việc','hen-ho':'Hẹn hò','tu-tap':'Tụ tập','chup-anh':'Chụp ảnh','gia-dinh':'Gia đình','nhau-dem':'Nhậu đêm'} as Record<string,string>)[t]??t}</span>)}</div>}
+      </div>}
+    <section id="reviews">
+      <div className="heading"><h2>Video TikTok</h2><span>{clips.length} video · {authors.length} người đăng</span></div>
+      <div className="tiles">{clips.map(v=><Clip key={v.id} place={p} v={v} author/>)}</div>
+    </section>
     {!!others.length&&<section><h2>Chi nhánh cùng thương hiệu</h2><div className="grid">{others.map(o=><button className="card" key={o.id} onClick={()=>router.push('/places/'+o.id+(reviewer?'?reviewer='+encodeURIComponent(reviewer):''))}>
       <PlaceArt place={o}/><h3>{o.name} →</h3><small>{o.address}</small></button>)}</div></section>}
-    <section><button onClick={()=>{setOpen(!open);setId(crypto.randomUUID())}}>Báo thông tin sai</button>
+    <section>
+      <footer>
+        <span>{unverified?'Vị trí theo ghim TikTok, chưa xác minh tại quán.':'Kiểm tra lần cuối '+p.verifiedAt+'. Giá trong clip có thể đã thay đổi.'}</span>
+        <button aria-expanded={open} onClick={()=>{setOpen(!open);setId(crypto.randomUUID())}}>Báo thông tin sai</button>
+      </footer>
       {open&&<form className="box pad" onSubmit={async e=>{
         e.preventDefault();if(busy)return;
         setBusy(true);

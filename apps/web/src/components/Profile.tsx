@@ -1,48 +1,50 @@
 import React,{useState} from 'react';
 import {router} from 'expo-router';
 import {Image} from 'react-native';
-import {ArrowLeft,Share2,Play,ChevronRight,UserRound} from 'lucide-react';
+import {ArrowLeft,CaretRight,Play,ShareNetwork,UserCircle} from '@phosphor-icons/react';
 import {galleryCss} from './galleryCss';
+import {publicAsset} from '../lib/rmapStore';
 import type {Place,VideoCard} from '../data/mockData';
 
 const background=require('../../assets/chibi/watercolor-map-bg.jpg');
 const cat=require('../../assets/chibi/cat-peek.png');
 export const profileCss=`
-.rm{height:100%;overflow:auto;background:#fff9f1;color:#35271f;font:15px/1.55 'Be Vietnam Pro',Arial,sans-serif;--coral:#bb4025;--line:#eedecd}
+.rm{height:100%;overflow:auto;background:#FBF8F3;color:#161615;font:14.5px/1.55 'Be Vietnam Pro',system-ui,sans-serif;--coral:#F25433;--line:rgba(22,22,21,.08)}
 .rm *{box-sizing:border-box}
-.rm main,.rm header>div{width:min(1100px,94%);margin:auto}
-.rm main{padding:24px 0 80px}
-.rm header{background:#fffdf9ed;position:sticky;top:0;z-index:3;border-bottom:1px solid var(--line);backdrop-filter:blur(12px)}
+.rm main,.rm header>div{width:min(1120px,94%);margin:auto}
+.rm main{padding:20px 0 72px}
+.rm header{background:rgba(255,255,255,.92);position:sticky;top:0;z-index:3;border-bottom:1px solid var(--line);backdrop-filter:blur(12px)}
 .rm .row,.rm header>div,.rm .tabs{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 .rm header>div,.rm .spread{justify-content:space-between}
-.rm header>div{padding:9px 0;flex-wrap:nowrap}
-.rm a,.rm button{font:inherit;color:var(--coral);font-weight:600;border:0;background:none;text-decoration:none;cursor:pointer;min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px;border-radius:14px}
-.rm button:hover,.rm a:hover,.rm .active{background:#ffe7d9}
-.rm button:disabled{opacity:.54;cursor:default}
-.rm .primary{background:#c04529;color:white;padding:12px 20px;border-radius:28px}
-.rm .primary:hover{background:#95351f}
-.rm .outline{border:1px solid #e9cebd;padding:10px 16px;border-radius:26px}
-.rm .box,.rm .card{background:#fffefa;border:1px solid var(--line);border-radius:24px;overflow:hidden;box-shadow:0 5px 16px #7c351008}
-.rm .card{color:inherit;text-align:left;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;padding:20px;gap:8px;min-width:0;font-weight:400}
-.rm .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr))}
+.rm header>div{min-height:56px;padding:6px 0;flex-wrap:nowrap}
+.rm a,.rm button{font:inherit;color:#161615;font-weight:600;border:0;background:none;text-decoration:none;cursor:pointer;min-height:40px;min-width:40px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;border-radius:10px;transition:background-color 140ms ease,color 140ms ease}
+.rm button:hover,.rm a:hover,.rm .active{background:#F3EEE7}
+.rm button:disabled{opacity:.5;cursor:default}
+.rm .primary{background:linear-gradient(#F25433,#E24626) padding-box,linear-gradient(#D94323 40%,#BA3216) border-box;border:1px solid transparent;color:#fff;padding:0 18px;border-radius:999px;box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 1px 1px rgba(22,22,21,.08),0 2px 6px -2px rgba(226,70,38,.28)}
+.rm .primary:hover{filter:brightness(1.03);background:linear-gradient(#F25433,#E24626) padding-box,linear-gradient(#D94323 40%,#BA3216) border-box}
+.rm .outline{background:linear-gradient(#fff,#FAF9F6) padding-box,linear-gradient(rgba(22,22,21,.1) 40%,rgba(22,22,21,.16)) border-box;border:1px solid transparent;color:#363532;padding:0 16px;border-radius:999px;box-shadow:inset 0 1px 0 #fff,0 1px 1px rgba(22,22,21,.03)}
+.rm .outline:hover{color:#161615}
+.rm .box,.rm .card{background:#FFFFFF;border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.rm .card{color:inherit;text-align:left;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;padding:16px;gap:8px;min-width:0;font-weight:400}
+.rm .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}
 .rm .grid>*{min-width:0}
-.rm .pad{padding:24px}
+.rm .pad{padding:20px}
 .rm h1,.rm h2,.rm h3,.rm p{margin:0;overflow-wrap:anywhere}
-.rm h1{font-size:clamp(25px,3vw,36px);letter-spacing:-.04em}
-.rm h2{font-size:22px;letter-spacing:-.03em}
-.rm h3{font-size:17px}
-.rm section{margin-top:24px}
+.rm h1{font-size:clamp(24px,2.8vw,34px);letter-spacing:-.03em}
+.rm h2{font-size:19px;letter-spacing:-.02em}
+.rm h3{font-size:16px}
+.rm section{margin-top:20px}
 .rm section>.row:first-child{margin-bottom:12px}
-.rm small,.rm .sub{font-size:14px;color:#715d50}
-.rm .accent{color:var(--coral);font-weight:bold}
-.rm .tabs{flex-wrap:nowrap;overflow:auto;padding:8px 0;border-bottom:1px solid var(--line);margin:12px 0;white-space:nowrap}
-.rm .tabs button{color:#67493c;padding:0 16px}
-.rm .tabs .active{color:#a8351c}
-.rm .chip{display:inline-flex;align-items:center;gap:6px;font-weight:600;background:#ffeddf;padding:7px 12px;border-radius:20px;color:#943a22;font-size:14px}
-.rm .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#35271f;color:white;border-radius:18px;padding:12px 20px;z-index:5}
-.rm input,.rm select,.rm textarea{font:inherit;border:1px solid #dac8b7;background:white;color:inherit;min-height:44px;border-radius:12px;padding:10px;width:100%;min-width:0}
-.rm label{display:block;min-height:44px;margin:12px 0;font-weight:600}
-.rm input[type=checkbox]{min-height:auto;width:20px;height:20px;vertical-align:middle;accent-color:#ba4225}
+.rm small,.rm .sub{font-size:13px;color:#575550}
+.rm .accent{color:var(--coral);font-weight:600}
+.rm .tabs{flex-wrap:nowrap;overflow:auto;padding:4px 0;border-bottom:1px solid var(--line);margin:12px 0;white-space:nowrap}
+.rm .tabs button{color:#575550;padding:0 14px}
+.rm .tabs .active{color:#161615}
+.rm .chip{display:inline-flex;align-items:center;gap:6px;font-weight:500;background:#F3EEE7;padding:5px 11px;border-radius:999px;color:#161615;font-size:13px}
+.rm .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#161615;color:#fff;border-radius:999px;padding:10px 18px;z-index:5;font-size:13.5px}
+.rm input,.rm select,.rm textarea{font:inherit;border:1px solid rgba(22,22,21,.14);background:#fff;color:#161615;min-height:42px;border-radius:10px;padding:10px;width:100%;min-width:0}
+.rm label{display:block;min-height:42px;margin:12px 0;font-weight:600}
+.rm input[type=checkbox]{min-height:auto;width:18px;height:18px;vertical-align:middle;accent-color:#F25433}
 .rm .stack{display:grid;gap:14px}
 .rm nav button{justify-content:flex-start;width:100%}
 .rm .compact{display:none}
@@ -62,21 +64,29 @@ export const profileCss=`
 .rm .tabs{gap:2px}
 .rm .tabs button{padding:0 12px}
 }`;
-export function Page({title,children,action,back}:{title:string;children:React.ReactNode;action?:React.ReactNode;back?:()=>void}){
+export function Page({title,children,action,back,mapUrl}:{mapUrl?:string;title:string;children:React.ReactNode;action?:React.ReactNode;back?:()=>void}){
   const [message,set]=useState('');
   async function share(){
     try{await navigator.clipboard.writeText(location.href);set('Đã sao chép liên kết')}
     catch{set('Không sao chép được. Hãy dùng thanh địa chỉ.')}
     setTimeout(()=>set(''),3000);
   }
+  const goBack=back??(()=>router.canGoBack()?router.back():router.replace('/'));
   const gallery=title==='Reviewer'||title==='Chi nhánh';
-  return <div className={gallery?'rm gallery':'rm'}><style>{profileCss}{gallery&&galleryCss}</style><header><div>
-    <button aria-label="Quay lại" onClick={back??(()=>router.canGoBack()?router.back():router.replace('/'))}><ArrowLeft size={19}/> {!gallery&&<span className="wide">Quay lại</span>}</button>
-    {gallery?<><button aria-label="Bản đồ RMap" onClick={()=>router.push('/')}><Image source={require('../../assets/chibi/rmap-logo.png')} resizeMode="contain" style={{width:100,height:46}}/></button>
+  const shareButton=<button aria-label="Chia sẻ" onClick={share}><ShareNetwork size={18}/><span className="wide">Chia sẻ</span></button>;
+  return <div className={title==='Chi nhánh'?'rm gallery branch':gallery?'rm gallery':'rm'}><style>{profileCss}{gallery&&galleryCss}</style><header><div>
+    {!mapUrl&&<button className="back" aria-label="Quay lại" onClick={goBack}><ArrowLeft size={19}/> <span className="wide">Quay lại</span></button>}
+    {gallery?<><button className="logo" aria-label="Bản đồ RMap" onClick={()=>router.push('/')}><Image source={require('../../assets/chibi/rmap-logo.png')} resizeMode="contain" style={{width:102,height:34}}/></button>
       <div className="row wide links">{['Khám phá','Bộ sưu tập','Đã lưu'].map((label,i)=><button key={label} onClick={()=>router.push(['/', '/?tab=collections','/?tab=saved'][i])}>{label}</button>)}</div>
       </>:<div className="row"><strong className="accent">RMap</strong> · {title}</div>}
-    <div className="row">{action}{title!=="Quản lý"&&<button aria-label="Chia sẻ" onClick={share}><Share2 size={18}/><span className="wide">Chia sẻ</span></button>}{gallery&&<button aria-label="Quản lý" onClick={()=>router.push('/manage')}><UserRound size={20}/></button>}</div>
-  </div></header><main>{children}</main>{message && <div role="status" className="toast">{message}</div>}</div>;
+    <div className="row">
+      {!mapUrl&&action}{!mapUrl&&title!=="Quản lý"&&shareButton}{gallery&&<button aria-label="Quản lý" onClick={()=>router.push('/manage')}><UserCircle size={20}/></button>}</div>
+  </div></header><main>
+    {mapUrl&&<div className="branch-tools">
+      <button onClick={()=>router.replace(mapUrl)}><ArrowLeft size={19}/>Quay lại bản đồ</button>
+      <div className="row">{action}{shareButton}</div>
+    </div>}
+    {children}</main>{message && <div role="status" className="toast">{message}</div>}</div>;
 }
 export function Art({src,tile}:{src?:string;tile?:number}){
   const [failed,setFailed]=useState('');
@@ -95,12 +105,17 @@ export function Notice({text}:{text:string}){
 }
 export function Clip({place,v,author=false}:{place:Place;v:VideoCard;author?:boolean}){
   const demo=/^740000000000000000([1-7])$/.exec(v.video_key);
-  return <article className="clip">
+  const [failed,setFailed]=useState('');
+  const cover=v.thumbnailUrl && failed!==v.thumbnailUrl ? v.thumbnailUrl : undefined;
+  return <article className={cover?'clip with-cover':'clip'}>
     <a aria-label={'Xem TikTok · '+v.note} href={v.tiktokUrl} target="_blank" rel="noreferrer">
-      <Art tile={demo?Number(demo[1])-1:undefined}/><span className="play"><Play size={19} fill="white"/></span>
+      {cover?<img src={cover} alt="" loading="lazy" className="photo" onError={()=>setFailed(cover)}/>:
+        <Art src={demo?undefined:publicAsset(place.category==='cafe'?'/pins/drink.svg':'/pins/meal.svg')} tile={demo?Number(demo[1])-1:undefined}/>}<span className="play"><Play size={18} weight="fill"/></span>
     </a>
     <button onClick={()=>router.push(author?'/reviewers/'+v.reviewerSlug:'/places/'+place.id+'?reviewer='+v.reviewerSlug)}>
-      {author?v.reviewerName:place.name}<ChevronRight size={16}/></button>
-    <p>{v.note}</p><small>Đăng {v.postedAt.split('-').reverse().join('/')}</small>
+      {author?(v.reviewerName===v.reviewerSlug?'@'+v.reviewerSlug:v.reviewerName):place.name}
+      {!author&&<CaretRight size={15} weight="bold"/>}</button>
+    {(!author || (v.note!==place.shortStreet && v.note!==place.address)) && <p>{v.note}</p>}
+    <small>{!author && 'Đăng '}{v.postedAt.split('-').reverse().join('/')}</small>
   </article>;
 }

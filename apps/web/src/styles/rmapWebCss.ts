@@ -254,6 +254,8 @@ export function injectRmapGlobalStyles() {
         transform: translateY(-3px);
       }
 
+      .picking-origin .maplibregl-canvas { cursor: crosshair; }
+      .picking-origin .maplibregl-marker { pointer-events: none; }
       .rmap-user-dot {
         position: relative;
         width: 18px;

@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -34,6 +35,21 @@ jobs:
       - name: Bundle static Gò Vấp preview when no public API is configured
         if: ${{ !startsWith(vars.EXPO_PUBLIC_API_URL, 'https://') }}
         run: cp -r apps/web/govap-pages/. apps/web/dist/
+      - name: Keep the stable site live during a staged release
+        if: vars.RMAP_PAGES_BASE_RUN != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STABLE_RUN: ${{ vars.RMAP_PAGES_BASE_RUN }}
+        run: |
+          [[ "$STABLE_RUN" =~ ^[0-9]+$ ]]
+          test "$(gh run view "$STABLE_RUN" --json headBranch,conclusion,workflowName --jq '[.headBranch,.conclusion,.workflowName]|join("/")')" = "main/success/Deploy RMap Web to GitHub Pages"
+          gh run download "$STABLE_RUN" -n github-pages -D stable
+          # Both exports use /rmap and content-hashed JS. Only preview.html loads the candidate.
+          mv apps/web/dist candidate
+          mkdir apps/web/dist
+          tar -xf stable/artifact.tar -C apps/web/dist
+          cp -rn candidate/_expo/. apps/web/dist/_expo/
+          sed 's|<head>|<head><script>history.replaceState(null,"","/rmap/"+location.search+location.hash)</script>|' candidate/index.html > apps/web/dist/preview.html
       - name: Add SPA fallback and nojekyll
         run: |
           cp apps/web/dist/index.html apps/web/dist/404.html

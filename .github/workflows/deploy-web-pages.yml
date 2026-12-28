@@ -30,7 +30,6 @@ jobs:
         env:
           EXPO_BASE_URL: /rmap
           EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
-          EXPO_PUBLIC_GOVAP_PREVIEW: ${{ startsWith(vars.EXPO_PUBLIC_API_URL, 'https://') && '' || '1' }}
         run: npx expo export --platform web
       - name: Bundle static Gò Vấp preview when no public API is configured
         if: ${{ !startsWith(vars.EXPO_PUBLIC_API_URL, 'https://') }}

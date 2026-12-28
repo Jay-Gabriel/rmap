@@ -57,6 +57,7 @@ export default function HomeScreen() {
     reviewer?: string | string[];
     collection?: string | string[];
     place?: string | string[];
+    directions?: string;
     tab?: string | string[];
   }>();
   const reviewerParam = Array.isArray(params.reviewer) ? params.reviewer[0] : params.reviewer;
@@ -69,7 +70,7 @@ export default function HomeScreen() {
   const isMobile = width < 860;
   const isTablet = width >= 860 && width < 1180;
 
-  const [restore]=useState(()=>previous?.url===location.href?previous:undefined);
+  const [restore]=useState(()=>!params.directions && previous?.url===location.href?previous:undefined);
   const camera=useRef<MapCameraTarget|null>(null);
   const [unavailable,setUnavailable]=useState(0);
   function visit(path:string){
@@ -649,6 +650,7 @@ export default function HomeScreen() {
           <View style={styles.mapStage}>
             <PlaceMap
               places={filteredPlaces}
+              directionsId={params.directions==='1'?placeParam:undefined}
               selectedId={selectedId}
               saved={saved}
               isMobile={isMobile}

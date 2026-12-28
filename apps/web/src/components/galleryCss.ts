@@ -85,7 +85,11 @@ export const galleryCss=`
 }
 .rm.branch{background:#fffcf8;color:#231f1d}
 .branch main{width:min(920px,92%)}
-.branch main{padding-top:36px}
+.branch main{padding-top:16px}
+.branch .branch-tools{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.branch .branch-tools button{font-size:14px;padding:0 6px;min-height:44px;color:#554f4a}
+.branch .branch-tools>button{padding-left:0}
+.branch .branch-tools button:hover{color:#a92d14}
 .branch .intro,.branch .heading,.branch footer{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .branch .eyebrow{font-size:14px;font-weight:600;color:#99402a}
 .branch h1{font-size:38px;letter-spacing:-1.3px;margin:6px 0;text-wrap:balance}
@@ -110,7 +114,7 @@ export const galleryCss=`
 .branch footer{margin-top:24px;border-top:1px solid #ece5df;padding-top:12px}
 .branch footer button{text-decoration:underline;color:inherit;padding:0;flex:none}
 @media(max-width:760px){
-  .branch main{padding-top:22px}
+  .branch main{padding-top:6px}
   .branch h1{font-size:29px;letter-spacing:-.8px}
   .branch .intro,.branch footer{display:block}
   .branch .address{font-size:13px;gap:5px}
@@ -122,7 +126,7 @@ export const galleryCss=`
   .branch .tiles .clip:only-child{grid-column:1/-1;max-width:280px}
 }
 @media(max-width:360px){
-  .gallery header .logo{display:none}
+  .gallery:not(.branch) header .logo{display:none}
 }
 @media(prefers-reduced-motion:reduce){.gallery .sprite{transition:none}}
 `;

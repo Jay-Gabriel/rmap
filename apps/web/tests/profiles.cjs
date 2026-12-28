@@ -69,7 +69,7 @@ assert.equal(new URL(WEB).hostname,'localhost');
       await text('Xem chi tiết ›').click();
       await text('2 video · 2 người đăng').waitFor();
       assert.ok(p.url().includes('reviewer=may-di-choi'));
-      await p.getByLabel('Quay lại',{exact:true}).click();
+      await p.getByRole('button',{name:'Quay lại bản đồ',exact:true}).click();
       await text('3 chi nhánh').waitFor();
       assert.equal(await p.locator('.rmap-place-row').count(),3);
       await go('manage','Đăng nhập bằng Google');

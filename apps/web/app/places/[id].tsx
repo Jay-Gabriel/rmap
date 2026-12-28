@@ -1,4 +1,4 @@
-import { buildGoogleMapsDirectionsUrl } from '../../src/lib/routing';
+import { requestMapDirections } from '../../src/lib/routing';
 import {router,useLocalSearchParams} from 'expo-router';
 import {useState} from 'react';
 import {Baby,BookmarkSimple,Car,Clock,Copy,MapPin,MapTrifold,NavigationArrow,PawPrint,Tag,Wind} from '@phosphor-icons/react';
@@ -39,14 +39,17 @@ export default function Branch(){
   const unverified=!p.verifiedAt || p.verifiedAt==='chưa xác minh';
   const summary=p.summaryText?.trim();
   const showSummary=summary && !/^GV\d+\s*·|^Bản thử nội bộ/.test(summary);
-  return <Page title="Chi nhánh" action={<button onClick={save} aria-label="Lưu"><BookmarkSimple size={18} weight={saved[p.id]?'fill':'regular'} color={saved[p.id]?'#F25433':'#575550'}/>{saved[p.id]==='liked'?'Thích':saved[p.id]?'Đã lưu':'Lưu'}</button>}>
+  return <Page title="Chi nhánh" mapUrl={'/?'+map} action={<button onClick={save} aria-label="Lưu"><BookmarkSimple size={18} weight={saved[p.id]?'fill':'regular'} color={saved[p.id]?'#F25433':'#575550'}/>{saved[p.id]==='liked'?'Thích':saved[p.id]?'Đã lưu':'Lưu'}</button>}>
     <div className="intro">
       <div>
         <span className="eyebrow">{{cafe:'Cà phê',restaurant:'Nhà hàng',fast_food:'Đồ ăn nhanh'}[p.category]} &nbsp;/&nbsp; {p.area}</span>
         <h1>{p.brandName || p.name}</h1>
         <div className="address"><MapPin/><span>{p.address}</span><button title="Sao chép địa chỉ" aria-label="Sao chép địa chỉ" onClick={async()=>{try{await navigator.clipboard.writeText(p.address);setMsg('Đã sao chép địa chỉ')}catch{setMsg('Không sao chép được')}}}><Copy size={18}/></button></div>
       </div>
-      <div className="row actions">{p.directionsEnabled?<a className="primary" target="_blank" rel="noreferrer" href={p.mapsQuery===p.lat+','+p.lng ? buildGoogleMapsDirectionsUrl(p.lat,p.lng) : 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.mapsQuery)}><NavigationArrow size={17} weight="fill"/>Chỉ đường</a>:<small>Tạm ngừng chỉ đường</small>}
+      <div className="row actions">{p.directionsEnabled?<button className="primary" onClick={()=>{
+        requestMapDirections(p.id);
+        router.push('/?place='+encodeURIComponent(p.id)+'&directions=1');
+      }}><NavigationArrow size={17} weight="fill"/>Chỉ đường</button>:<small>Tạm ngừng chỉ đường</small>}
           {p.shopeefoodUrl&&<a className="outline" href={p.shopeefoodUrl} target="_blank" rel="noreferrer">ShopeeFood ↗</a>}
           <button className="outline" onClick={()=>router.push('/?'+map)}><MapTrifold size={17}/>Xem bản đồ</button>
         </div>

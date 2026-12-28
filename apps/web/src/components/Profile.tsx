@@ -63,7 +63,7 @@ export const profileCss=`
 .rm .tabs{gap:2px}
 .rm .tabs button{padding:0 12px}
 }`;
-export function Page({title,children,action,back}:{title:string;children:React.ReactNode;action?:React.ReactNode;back?:()=>void}){
+export function Page({title,children,action,back,mapUrl}:{mapUrl?:string;title:string;children:React.ReactNode;action?:React.ReactNode;back?:()=>void}){
   const [message,set]=useState('');
   async function share(){
     try{await navigator.clipboard.writeText(location.href);set('Đã sao chép liên kết')}
@@ -72,14 +72,20 @@ export function Page({title,children,action,back}:{title:string;children:React.R
   }
   const goBack=back??(()=>router.canGoBack()?router.back():router.replace('/'));
   const gallery=title==='Reviewer'||title==='Chi nhánh';
+  const shareButton=<button aria-label="Chia sẻ" onClick={share}><ShareNetwork size={18}/><span className="wide">Chia sẻ</span></button>;
   return <div className={title==='Chi nhánh'?'rm gallery branch':gallery?'rm gallery':'rm'}><style>{profileCss}{gallery&&galleryCss}</style><header><div>
-    <button className="back" aria-label="Quay lại" onClick={goBack}><ArrowLeft size={19}/> <span className="wide">Quay lại</span></button>
+    {!mapUrl&&<button className="back" aria-label="Quay lại" onClick={goBack}><ArrowLeft size={19}/> <span className="wide">Quay lại</span></button>}
     {gallery?<><button className="logo" aria-label="Bản đồ RMap" onClick={()=>router.push('/')}><Image source={require('../../assets/chibi/rmap-logo.png')} resizeMode="contain" style={{width:102,height:34}}/></button>
       <div className="row wide links">{['Khám phá','Bộ sưu tập','Đã lưu'].map((label,i)=><button key={label} onClick={()=>router.push(['/', '/?tab=collections','/?tab=saved'][i])}>{label}</button>)}</div>
       </>:<div className="row"><strong className="accent">RMap</strong> · {title}</div>}
     <div className="row">
-      {action}{title!=="Quản lý"&&<button aria-label="Chia sẻ" onClick={share}><ShareNetwork size={18}/><span className="wide">Chia sẻ</span></button>}{gallery&&<button aria-label="Quản lý" onClick={()=>router.push('/manage')}><UserCircle size={20}/></button>}</div>
-  </div></header><main>{children}</main>{message && <div role="status" className="toast">{message}</div>}</div>;
+      {!mapUrl&&action}{!mapUrl&&title!=="Quản lý"&&shareButton}{gallery&&<button aria-label="Quản lý" onClick={()=>router.push('/manage')}><UserCircle size={20}/></button>}</div>
+  </div></header><main>
+    {mapUrl&&<div className="branch-tools">
+      <button onClick={()=>router.replace(mapUrl)}><ArrowLeft size={19}/>Quay lại bản đồ</button>
+      <div className="row">{action}{shareButton}</div>
+    </div>}
+    {children}</main>{message && <div role="status" className="toast">{message}</div>}</div>;
 }
 export function Art({src,tile}:{src?:string;tile?:number}){
   const [failed,setFailed]=useState('');

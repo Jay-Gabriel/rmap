@@ -6,6 +6,7 @@ import type { Place, SaveKind } from '../data/mockData';
 import { getReviewerCount } from '../data/mockData';
 import {
   buildGoogleMapsDirectionsUrl,
+  consumeMapDirections,
   fetchDrivingRoute,
   formatRouteDistance,
   formatRouteDuration,
@@ -23,6 +24,7 @@ interface PlaceMapProps {
   places: Place[];
   selectedId: string | null;
   saved: Record<string, SaveKind>;
+  directionsId?: string;
   isMobile: boolean;
   onCamera?:(value:MapCameraTarget)=>void;
   cameraTarget?: MapCameraTarget | null;
@@ -229,6 +231,7 @@ function buildLandmarkPopupDom(
 
 export function PlaceMap({
   places,
+  directionsId,
   selectedId,
   saved,
   isMobile,
@@ -558,7 +561,6 @@ export function PlaceMap({
     if (!map || !mapReady) return;
 
     const applyRouteLayer = () => {
-      if (!map.isStyleLoaded()) return;
       const sourceId = 'rmap-route';
       const data = activeRoute
         ? {
@@ -604,8 +606,9 @@ export function PlaceMap({
       );
     };
 
-    if (map.isStyleLoaded()) applyRouteLayer();
+    if (mapLoadedRef.current || map.isStyleLoaded()) applyRouteLayer();
     else map.once('style.load', applyRouteLayer);
+    return () => { map.off("style.load", applyRouteLayer); };
   }, [activeRoute, mapReady]);
 
   useEffect(() => {
@@ -626,6 +629,14 @@ export function PlaceMap({
       duration: 650,
     });
   }, [cameraTarget, mapReady]);
+
+  useEffect(() => {
+    if (!mapReady || !directionsId || selectedId !== directionsId) return;
+    const target = validPlaces.find(place => place.id === directionsId);
+    if (target?.directionsEnabled && consumeMapDirections(target.id)) {
+      void handleRouteToPlace(target);
+    }
+  }, [mapReady, directionsId, selectedId, validPlaces]);
 
   function requestUserLocation(): Promise<[number, number]> {
     return new Promise((resolve, reject) => {
@@ -686,13 +697,17 @@ export function PlaceMap({
 
   async function handleRouteToPlace(place: Place) {
     routeAbortRef.current?.abort();
+    const request = new AbortController();
+    routeAbortRef.current = request;
+    setActiveRoute(null);
     setRouteError(null);
     setPendingRoutePlace(place);
     setRouteLoading(true);
     try {
       const origin = userLocation ?? (await requestUserLocation());
-      await drawRouteFromOrigin(origin, place);
+      if (!request.signal.aborted) await drawRouteFromOrigin(origin, place);
     } catch (err) {
+      if (request.signal.aborted) return;
       setRouteLoading(false);
       setRouteError(err instanceof Error ? err.message : 'Không lấy được vị trí GPS lúc này.');
     }

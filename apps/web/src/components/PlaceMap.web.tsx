@@ -2,7 +2,9 @@ import { useImperativeHandle, useEffect, useMemo, useRef, useState } from 'react
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ArrowSquareOut, Crosshair, Minus, NavigationArrow, Plus, X } from '@phosphor-icons/react';
 import type { Place, SaveKind } from '../data/mockData';
-import { getReviewerCount } from '../data/mockData';
+import { formatDistance, formatPriceRange } from '../data/mockData';
+import { buildGoogleMapsUrl, haversineMeters, type MeetingPoint } from '../lib/placeSearch';
+import { openSafeHttpsUrl } from '../lib/safeUrl';
 import {
   buildGoogleMapsDirectionsUrl,
   fetchDrivingRoute,
@@ -27,6 +29,8 @@ interface PlaceMapProps {
   routeRef: React.Ref<(place: Place) => void>;
   onCamera?:(value:MapCameraTarget)=>void;
   cameraTarget?: MapCameraTarget | null;
+  anchor?: MeetingPoint | null;
+  onSharePlace?: (place: Place) => void;
   onSelectPlace: (id: string | null) => void;
   onToggleSave: (id: string) => void;
   onOpenDetail: (place: Place) => void;
@@ -97,9 +101,11 @@ function buildMarkerDom(place: Place, isSelected: boolean): HTMLDivElement {
 function buildPopupDom(
   place: Place,
   isSaved: boolean,
+  distanceMeters: number | null,
   onSave: () => void,
   onDetail: () => void,
   onRoute: () => void,
+  onShare: (() => void) | undefined,
   onClose: () => void,
 ): HTMLDivElement {
   const card = document.createElement('div');
@@ -152,36 +158,32 @@ function buildPopupDom(
 
   const meta = document.createElement('div');
   meta.style.cssText = 'font-size:12.5px;color:#575550;font-weight:500;font-variant-numeric:tabular-nums;';
-  meta.textContent = `${getReviewerCount(place)} người review · ${place.videoCards.length} video`;
+  const distPart = distanceMeters != null ? ` · ${formatDistance(distanceMeters)}` : '';
+  meta.textContent = `${formatPriceRange(place)}${distPart} · Kiểm tra ${place.verifiedAt}`;
   right.appendChild(meta);
 
   const btnWrap = document.createElement('div');
   btnWrap.style.cssText = 'margin-top:3px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
-  const detailBtn = document.createElement('button');
-  detailBtn.type = 'button';
-  detailBtn.className = 'rmap-btn-primary';
-  detailBtn.style.cssText =
-    'font:600 12.5px/1 "Be Vietnam Pro",system-ui,sans-serif;padding:8px 12px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;';
-  detailBtn.textContent = 'Xem chi tiết ›';
-  detailBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    onDetail();
-  });
-  btnWrap.appendChild(detailBtn);
-
-  if (place.directionsEnabled) {
-    const routeBtn = document.createElement('button');
-    routeBtn.type = 'button';
-    routeBtn.className = 'rmap-btn-surface';
-    routeBtn.style.cssText =
-      'font:600 12.5px/1 "Be Vietnam Pro",system-ui,sans-serif;padding:8px 11px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;';
-    routeBtn.textContent = 'Chỉ đường';
-    routeBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      onRoute();
+  const mkBtn = (label: string, onClick: () => void, cls = 'rmap-btn-surface') => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = cls;
+    b.style.cssText = 'font:600 12px/1 "Be Vietnam Pro",system-ui,sans-serif;padding:8px 10px;border-radius:999px;cursor:pointer;';
+    b.textContent = label;
+    b.addEventListener('click', (e) => { e.stopPropagation(); onClick(); });
+    return b;
+  };
+  btnWrap.appendChild(mkBtn('Xem chi tiết ›', onDetail, 'rmap-btn-primary'));
+  btnWrap.appendChild(mkBtn('Maps ↗', () => openSafeHttpsUrl(place.googlePhotosUrl || buildGoogleMapsUrl(place))));
+  if (onShare) {
+    const sb = mkBtn('Gửi nhóm', () => {
+      onShare();
+      sb.textContent = 'Đã chép';
+      setTimeout(() => { sb.textContent = 'Gửi nhóm'; }, 2000);
     });
-    btnWrap.appendChild(routeBtn);
+    btnWrap.appendChild(sb);
   }
+  if (place.directionsEnabled) btnWrap.appendChild(mkBtn('Chỉ đường', onRoute));
   right.appendChild(btnWrap);
 
   card.appendChild(right);
@@ -235,6 +237,8 @@ export function PlaceMap({
   isMobile,
   onCamera,
   cameraTarget,
+  anchor,
+  onSharePlace,
   manualOrigin, routeRef, onSelectPlace,
   onToggleSave,
   onOpenDetail,
@@ -252,8 +256,8 @@ export function PlaceMap({
   const routeAbortRef = useRef<AbortController | null>(null);
   const lastCenteredIdRef = useRef<string | null>(null);
 
-  const callbacksRef = useRef({ onSelectPlace, onToggleSave, onOpenDetail });
-  callbacksRef.current = { onSelectPlace, onToggleSave, onOpenDetail };
+  const callbacksRef = useRef({ onSelectPlace, onToggleSave, onOpenDetail, onSharePlace });
+  callbacksRef.current = { onSelectPlace, onToggleSave, onOpenDetail, onSharePlace };
 
   const [mapError, setMapError] = useState(false);
   const [mapReady, setMapReady] = useState(false);
@@ -505,11 +509,13 @@ export function PlaceMap({
     const popupEl = buildPopupDom(
       activePlace,
       Boolean(saved[activePlace.id]),
+      anchor ? haversineMeters(anchor.lat, anchor.lng, activePlace.lat, activePlace.lng) : null,
       () => callbacksRef.current.onToggleSave(activePlace.id),
       () => callbacksRef.current.onOpenDetail(activePlace),
       () => {
         void handleRouteToPlace(activePlace);
       },
+      callbacksRef.current.onSharePlace ? () => callbacksRef.current.onSharePlace?.(activePlace) : undefined,
       () => callbacksRef.current.onSelectPlace(null),
     );
 
@@ -531,7 +537,7 @@ export function PlaceMap({
       .addTo(map);
     popup.getElement().style.zIndex = '100';
     popupRef.current = popup;
-  }, [validPlaces, selectedId, saved, isMobile, mapReady, zoomTier, picking, origin]);
+  }, [validPlaces, selectedId, saved, isMobile, mapReady, zoomTier, picking, origin, anchor]);
 
   useEffect(() => {
     const map = mapRef.current;

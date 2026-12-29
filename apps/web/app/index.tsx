@@ -11,6 +11,7 @@ import {
   MagnifyingGlass,
   MapPin,
   MapTrifold,
+  ShareNetwork,
   User,
   X,
 } from '@phosphor-icons/react';
@@ -20,16 +21,25 @@ import { OnekoCat } from '../src/components/OnekoCat.web';
 import { PlaceDetailModal } from '../src/components/PlaceDetailModal';
 import { PlaceMap, type MapCameraTarget } from '../src/components/PlaceMap.web';
 import {
-
+  formatDistance,
   formatPriceRange,
-  getReviewerCount,
   normalizeVietnamese,
   type CollectionIconKey,
   type Place,
   type SaveKind,
 } from '../src/data/mockData';
 import { VIETNAM_REGIONS } from '../src/data/vietnamProvinces';
+import {
+  buildGoogleMapsUrl,
+  buildShareSummary,
+  findMeetingPointCandidates,
+  haversineMeters,
+  matchesPlaceQuery,
+  parseCompoundQuery,
+  type MeetingPoint,
+} from '../src/lib/placeSearch';
 import { api, useRMapStore } from '../src/lib/rmapStore';
+import { openSafeHttpsUrl } from '../src/lib/safeUrl';
 import { loadSavedPlaces, persistSavedPlaces } from '../src/lib/savedPlaces';
 import { injectRmapGlobalStyles } from '../src/styles/rmapWebCss';
 import { theme } from '../src/theme';
@@ -50,7 +60,7 @@ const COLLECTION_ICONS: Record<CollectionIconKey, number> = {
   pho: require('../assets/food/pho.png'),
 };
 
-let previous: {url:string;query:string;area:string;priceFilter:PriceFilter;onlyAc:boolean;onlyOpen:boolean;
+let previous: {url:string;query:string;meetingPoint:MeetingPoint|null;area:string;priceFilter:PriceFilter;onlyAc:boolean;onlyOpen:boolean;
   selectedId:string|null;camera:MapCameraTarget|null;mobileTab:MobileTab;navTab:NavTab;reviewer:string|null;collection:string|null}|undefined;
 export default function HomeScreen() {
   const params = useLocalSearchParams<{
@@ -75,7 +85,7 @@ export default function HomeScreen() {
   const camera=useRef<MapCameraTarget|null>(null);
   const [unavailable,setUnavailable]=useState(0);
   function visit(path:string){
-    previous={url:location.href,query,area,priceFilter,onlyAc,onlyOpen,selectedId,camera:camera.current,mobileTab,navTab,reviewer:activeReviewerSlug,collection:activeCollectionId};
+    previous={url:location.href,query,meetingPoint,area,priceFilter,onlyAc,onlyOpen,selectedId,camera:camera.current,mobileTab,navTab,reviewer:activeReviewerSlug,collection:activeCollectionId};
     router.push(path);
   }
   function visitPlace(place:Place){
@@ -87,6 +97,10 @@ export default function HomeScreen() {
   const [navTab, setNavTab] = useState<NavTab>('explore');
   const [mobileTab, setMobileTab] = useState<MobileTab>('map');
   const [query, setQuery] = useState('');
+  const [meetingPoint, setMeetingPoint] = useState<MeetingPoint | null>(null);
+  const [meetingInput, setMeetingInput] = useState('');
+  const [meetingFocused, setMeetingFocused] = useState(false);
+  const [copiedPlaceId, setCopiedPlaceId] = useState<string | null>(null);
   const [area, setArea] = useState<string>('all');
   const [priceFilter, setPriceFilter] = useState<PriceFilter>('all');
   const [onlyOpen, setOnlyOpen] = useState(false);
@@ -110,7 +124,8 @@ export default function HomeScreen() {
     previous=undefined;
     injectRmapGlobalStyles();
     if(restore){
-      setQuery(restore.query);setArea(restore.area);setPriceFilter(restore.priceFilter);
+      setQuery(restore.query);setMeetingPoint(restore.meetingPoint);setMeetingInput(restore.meetingPoint?.label??'');
+      setArea(restore.area);setPriceFilter(restore.priceFilter);
       setOnlyOpen(restore.onlyOpen);setOnlyAc(restore.onlyAc);setCameraTarget(restore.camera);
       setSelectedId(restore.selectedId);
     }
@@ -200,11 +215,49 @@ export default function HomeScreen() {
   function resetFilters() {
     setQuery('');
     if (searchInputRef.current) searchInputRef.current.value = '';
+    setMeetingPoint(null);
+    setMeetingInput('');
     setArea('all');
     setPriceFilter('all');
     setOnlyOpen(false);
     setOnlyAc(false);
     clearReviewerFilter();
+  }
+
+  function applyMeetingPoint(mp: MeetingPoint | null) {
+    setMeetingPoint(mp);
+    setMeetingInput(mp?.label ?? '');
+    setMeetingFocused(false);
+    if (mp) setCameraTarget({ lat: mp.lat, lng: mp.lng, zoom: 15 });
+  }
+
+  useEffect(() => {
+    if (searchInputRef.current && !searchComposingRef.current && searchInputRef.current.value !== query) {
+      searchInputRef.current.value = query;
+    }
+  }, [query, mobileTab]);
+
+  const parsedSearch = useMemo(() => parseCompoundQuery(query, places), [query, places]);
+  const effectiveAnchor = meetingPoint ?? parsedSearch.inferredPoint;
+  const meetingCandidates = useMemo(() => (meetingFocused ? findMeetingPointCandidates(meetingInput, places, 5) : []), [meetingFocused, meetingInput, places]);
+  const distanceFromAnchor = (place: Place) => (effectiveAnchor ? haversineMeters(effectiveAnchor.lat, effectiveAnchor.lng, place.lat, place.lng) : null);
+
+  function clearMeetingPoint() {
+    applyMeetingPoint(null);
+    if (!meetingPoint && parsedSearch.inferredPoint) setQuery(parsedSearch.foodQuery);
+  }
+
+  async function sharePlace(place: Place) {
+    const text = buildShareSummary(place, typeof location !== 'undefined' ? location.origin : '', distanceFromAnchor(place));
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        setCopiedPlaceId(place.id);
+        setTimeout(() => setCopiedPlaceId((cur) => (cur === place.id ? null : cur)), 2200);
+        return;
+      }
+    } catch {}
+    if (typeof window !== 'undefined') window.prompt('Sao chép thông tin gửi nhóm:', text);
   }
 
   const showingSaved = isMobile ? mobileTab === 'saved' : navTab === 'saved';
@@ -216,8 +269,7 @@ export default function HomeScreen() {
     api('/places/resolve',{ids}).then(rows=>setUnavailable(rows.filter((r:{place:Place|null})=>!r.place).length)).catch(()=>setUnavailable(-1));
   },[showingSaved,saved]);
   const filteredPlaces = useMemo(() => {
-    const normQ = normalizeVietnamese(query);
-    return places.filter((p) => {
+    const list = places.filter((p) => {
       if (showingSaved && !saved[p.id]) return false;
       if ((activeReviewerSlug && !activeReviewer) || (activeCollectionId && !activeCollection)) return false;
       if (activeCollection) {
@@ -233,13 +285,16 @@ export default function HomeScreen() {
       if (onlyAc && p.amenities.airConditioning !== 'yes') return false;
       if (priceFilter === 'under60' && (p.priceMinVnd === null || p.priceMinVnd > 60000)) return false;
       if (priceFilter === 'under100' && (p.priceMinVnd === null || p.priceMinVnd > 100000)) return false;
-      if (!normQ) return true;
-      const hay = normalizeVietnamese(
-        `${p.name} ${p.shortStreet} ${p.address} ${p.summaryText} ${p.videoCards.map((v) => v.reviewerName).join(' ')}`,
-      );
-      return hay.includes(normQ);
+      if (!parsedSearch.foodQuery) return true;
+      return matchesPlaceQuery(p, parsedSearch.foodQuery);
     });
-  }, [places, query, area, onlyOpen, onlyAc, priceFilter, showingSaved, saved, activeReviewer, activeCollection,activeReviewerSlug,activeCollectionId]);
+    if (!effectiveAnchor) return list;
+    return [...list].sort(
+      (a, b) =>
+        haversineMeters(effectiveAnchor.lat, effectiveAnchor.lng, a.lat, a.lng) -
+        haversineMeters(effectiveAnchor.lat, effectiveAnchor.lng, b.lat, b.lng),
+    );
+  }, [places, parsedSearch, effectiveAnchor, area, onlyOpen, onlyAc, priceFilter, showingSaved, saved, activeReviewer, activeCollection, activeReviewerSlug, activeCollectionId]);
 
   const activePlace = filteredPlaces.find((p) => p.id === selectedId) ?? null;
   const savedCount = Object.keys(saved).length;
@@ -308,9 +363,38 @@ export default function HomeScreen() {
   );
 
   const sidebarContent = (
-    <View style={[styles.sidebar, isTablet && styles.sidebarTablet]}>
+    <View style={[styles.sidebar, isTablet && styles.sidebarTablet, isMobile && { width: '100%' as never, borderRightWidth: 0 }]}>
       {!showingCollections && (
         <>
+          <div style={{ position: 'relative', zIndex: 42 }}>
+            <div className="rmap-search-wrap" style={webSearchWrapStyle}>
+              <MapPin size={16} color={effectiveAnchor ? theme.primary : theme.textMuted} weight={effectiveAnchor ? 'fill' : 'regular'} />
+              <input
+                className="rmap-search-input"
+                value={meetingInput}
+                onFocus={() => setMeetingFocused(true)}
+                onBlur={() => setTimeout(() => setMeetingFocused(false), 160)}
+                onChange={(e) => { const v = e.currentTarget.value; setMeetingInput(v); if (!v.trim()) setMeetingPoint(null); }}
+                placeholder={parsedSearch.inferredPoint ? `Điểm hẹn: ${parsedSearch.inferredPoint.label}` : 'Điểm hẹn (vd: 525 Quang Trung)'}
+                style={webSearchInputStyle}
+              />
+              {(effectiveAnchor || meetingInput.length > 0) && (
+                <Pressable onPress={clearMeetingPoint} style={styles.clearBtn} accessibilityLabel="Xóa điểm hẹn">
+                  <X size={15} color={theme.textSecondary} />
+                </Pressable>
+              )}
+            </div>
+            {meetingCandidates.length > 0 && (
+              <View style={styles.dropdownMenu}>
+                {meetingCandidates.map((cand) => (
+                  <Pressable key={cand.label} style={styles.dropdownOption} onPress={() => applyMeetingPoint(cand)}>
+                    <Text style={styles.dropdownOptionText} numberOfLines={1}>{cand.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+          </div>
+
           <div className="rmap-search-wrap" style={webSearchWrapStyle}>
             <MagnifyingGlass size={17} color={theme.textMuted} weight="regular" />
             <input
@@ -325,7 +409,7 @@ export default function HomeScreen() {
               onChange={(e) => {
                 if (!searchComposingRef.current) setQuery(e.currentTarget.value);
               }}
-              placeholder="Tìm quán, món hoặc người review"
+              placeholder="Tìm món, quán hoặc gần điểm hẹn"
               style={webSearchInputStyle}
             />
             {query.length > 0 && (
@@ -469,6 +553,9 @@ export default function HomeScreen() {
             filteredPlaces.map((place) => {
               const isSelected = place.id === selectedId;
               const isSaved = Boolean(saved[place.id]);
+              const dist = distanceFromAnchor(place);
+              const mapsHref = place.googlePhotosUrl || buildGoogleMapsUrl(place);
+              const isCopied = copiedPlaceId === place.id;
               return (
                 <div
                   key={place.id}
@@ -505,6 +592,8 @@ export default function HomeScreen() {
                       <div style={{ fontSize: 14.5, fontWeight: 600, color: theme.textPrimary, lineHeight: 1.25, letterSpacing: '-0.01em' }}>
                         {place.name}
                       </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+                      {dist != null && <span className="rmap-num" style={{ fontSize: 12, fontWeight: 600, color: theme.primary }}>{formatDistance(dist)}</span>}
                       <Pressable
                         onPress={(e) => {
                           e.stopPropagation();
@@ -521,18 +610,24 @@ export default function HomeScreen() {
                           />
                         </span>
                       </Pressable>
+                      </div>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12.5, color: theme.textSecondary }}>
                       <MapPin size={12} color={theme.textMuted} weight="regular" />
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {place.shortStreet}
+                        {place.shortStreet}{place.isOpenNow === true ? ' · Đang mở' : ''}
                       </span>
                     </div>
                     <div className="rmap-num" style={{ fontSize: 12.5, color: theme.textPrimary, fontWeight: 500 }}>
-                      {formatPriceRange(place)}
+                      {formatPriceRange(place)} · <span style={{ color: theme.textMuted, fontWeight: 400 }}>Kiểm tra {place.verifiedAt}</span>
                     </div>
-                    <div className="rmap-num" style={{ fontSize: 12, color: theme.textMuted }}>
-                      {getReviewerCount(place)} reviewer · {place.videoCards.length} video
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 1 }}>
+                      <button type="button" onClick={(e) => { e.stopPropagation(); openSafeHttpsUrl(mapsHref); }} style={webInlineActionStyle}>
+                        Maps &amp; ảnh <ArrowSquareOut size={11} weight="bold" />
+                      </button>
+                      <button type="button" onClick={(e) => { e.stopPropagation(); void sharePlace(place); }} style={{ ...webInlineActionStyle, color: isCopied ? theme.success : theme.textSecondary }}>
+                        <ShareNetwork size={12} weight={isCopied ? 'fill' : 'regular'} />{isCopied ? 'Đã chép' : 'Gửi nhóm'}
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -658,18 +753,22 @@ export default function HomeScreen() {
               isMobile={isMobile}
               onCamera={value=>{camera.current=value}}
               cameraTarget={cameraTarget}
+              anchor={effectiveAnchor}
+              onSharePlace={(place) => { void sharePlace(place); }}
               onSelectPlace={setSelectedId}
               onToggleSave={toggleSave}
               onOpenDetail={(place) => visitPlace(place)}
               onFallbackList={() => setMobileTab('list')}
             />
 
-            {isMobile && activeReviewer && (
+            {isMobile && (activeReviewer || effectiveAnchor) && (
               <View style={styles.mobileReviewerChip}>
                 <Text style={styles.activeFilterChipText} numberOfLines={1}>
-                  {activeCollectionId && !activeCollection?.placeIds.length?'Bộ không còn quán khả dụng':activeCollection ? `${activeReviewer.name} · ${activeCollection.title}` : activeReviewer.name}
+                  {activeReviewer
+                    ? (activeCollectionId && !activeCollection?.placeIds.length ? 'Bộ không còn quán khả dụng' : activeCollection ? `${activeReviewer.name} · ${activeCollection.title}` : activeReviewer.name)
+                    : `Điểm hẹn: ${effectiveAnchor?.label}`}
                 </Text>
-                <Pressable onPress={clearReviewerFilter} style={styles.chipCloseBtn} accessibilityLabel="Bỏ lọc">
+                <Pressable onPress={activeReviewer ? clearReviewerFilter : clearMeetingPoint} style={styles.chipCloseBtn} accessibilityLabel="Bỏ lọc">
                   <X size={13} color={theme.primary} weight="bold" />
                 </Pressable>
               </View>
@@ -682,7 +781,7 @@ export default function HomeScreen() {
                   style={styles.mobileSearchInput}
                   value={query}
                   onChangeText={setQuery}
-                  placeholder="Tìm quán, món hoặc người review"
+                  placeholder="Tìm món, quán hoặc gần điểm hẹn"
                   placeholderTextColor={theme.textSecondary}
                 />
                 {query.length > 0 && (
@@ -705,17 +804,23 @@ export default function HomeScreen() {
                       <X size={16} color={theme.textSecondary} />
                     </Pressable>
                   </View>
-                  <Text style={styles.mobilePopupMeta}>
-                    {getReviewerCount(activePlace)} người review · {activePlace.videoCards.length} video
+                  <Text style={styles.mobilePopupMeta} numberOfLines={1}>
+                    {formatPriceRange(activePlace)}{distanceFromAnchor(activePlace) != null ? ` · ${formatDistance(distanceFromAnchor(activePlace))}` : ''} · Kiểm tra {activePlace.verifiedAt}
                   </Text>
                   <View style={{flexDirection:'row', gap:6, flexWrap:'wrap'}}>
+                    <Pressable style={[styles.mobileDetailBtn, {backgroundColor: theme.surfaceMuted}]} onPress={() => openSafeHttpsUrl(activePlace.googlePhotosUrl || buildGoogleMapsUrl(activePlace))}>
+                      <Text style={[styles.mobileDetailBtnText, {color: theme.textPrimary}]}>Maps ↗</Text>
+                    </Pressable>
+                    <Pressable style={[styles.mobileDetailBtn, {backgroundColor: theme.surfaceMuted}]} onPress={() => { void sharePlace(activePlace); }}>
+                      <Text style={[styles.mobileDetailBtnText, {color: copiedPlaceId === activePlace.id ? theme.success : theme.textPrimary}]}>{copiedPlaceId === activePlace.id ? 'Đã chép' : 'Gửi nhóm'}</Text>
+                    </Pressable>
                     {activePlace.directionsEnabled && (
                       <Pressable style={[styles.mobileDetailBtn, {backgroundColor: theme.surfaceSelected}]} onPress={() => routeRef.current?.(activePlace)}>
                         <Text style={[styles.mobileDetailBtnText, {color: theme.textPrimary}]}>Chỉ đường</Text>
                       </Pressable>
                     )}
                     <Pressable style={styles.mobileDetailBtn} onPress={() => visitPlace(activePlace)}>
-                      <Text style={styles.mobileDetailBtnText}>Xem chi tiết ›</Text>
+                      <Text style={styles.mobileDetailBtnText}>Chi tiết ›</Text>
                     </Pressable>
                   </View>
                 </View>
@@ -810,6 +915,11 @@ const webCityInputStyle: React.CSSProperties = {
   fontSize: 13,
   color: theme.textPrimary,
   fontFamily: "'Be Vietnam Pro', system-ui, sans-serif",
+};
+
+const webInlineActionStyle: React.CSSProperties = {
+  border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'inline-flex',
+  alignItems: 'center', gap: 3, fontSize: 12, fontWeight: 500, color: theme.textSecondary, fontFamily: "'Be Vietnam Pro', system-ui, sans-serif",
 };
 
 const styles = StyleSheet.create({

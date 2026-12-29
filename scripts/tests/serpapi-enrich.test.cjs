@@ -25,14 +25,17 @@ async function run() {
 
   assert.deepEqual(mod.parsePriceText('₫100,000–200,000'), { priceMinVnd: 100000, priceMaxVnd: 200000 });
   assert.deepEqual(mod.parsePriceText('$$'), { priceMinVnd: null, priceMaxVnd: null });
+  assert.deepEqual(mod.parseMenuText('Topping 5k\nTrà sữa 28k\nTokbokki 40k'), { priceMinVnd: 28000, priceMaxVnd: 40000 });
+  assert.equal(mod.pickBestMatch({ name: 'Quán Phở Ngon Đường 59', lat: 10.84, lng: 106.66 }, { place_results: { title: 'Thiên Vương - Gà Mẹt • Lẩu Ngon', gps_coordinates: { latitude: 10.84, longitude: 106.66 } } }), null);
+  assert.equal(mod.pickBestMatch({ name: 'Tiệm Tobokki - Food & Tea HOA MÙA HÈ', lat: 10.83, lng: 106.68 }, { place_results: { title: 'Tiệm HOA MÙA HÈ', gps_coordinates: { latitude: 10.83, longitude: 106.68 } } })?.title, 'Tiệm HOA MÙA HÈ');
 
   const sql = mod.buildPlaceUpdateSql({
-    placeId: 'p1', operatingStatus: 'open', priceMinVnd: 35000, priceMaxVnd: 55000,
-    priceUnit: 'dish', featuredDishes: ["Cơm O'neil"], googlePlaceId: 'ChIJ123',
+    placeId: "p'1", operatingStatus: 'open', priceMinVnd: 35000, priceMaxVnd: 55000,
+    priceUnit: 'dish', googlePlaceId: "ChIJ'123",
   });
   assert.match(sql, /price_min_vnd = 35000/);
-  assert.match(sql, /price_type = 'dine_in'/);
-  assert.match(sql, /O''neil/);
+  assert.match(sql, /ChIJ''123/);
+  assert.doesNotMatch(sql, /featured_dishes/);
 
   // 2. Real end-to-end test with mock catalog + mock SerpApi + real tesseract PNG OCR
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rmap-serp-test-'));
@@ -56,36 +59,21 @@ c.move_to(25,25); PangoCairo.show_layout(c,l); s.write_to_png(${JSON.stringify(m
   let base = '';
   const srv = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1');
-    if (u.pathname === '/v1/catalog') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ places }));
-    }
-    if (u.pathname === '/menu.png') {
-      res.writeHead(200, { 'Content-Type': 'image/png' });
-      return fs.createReadStream(menuPng).pipe(res);
-    }
+    if (u.pathname === '/v1/catalog') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ places })); }
+    if (u.pathname === '/menu.png') { res.writeHead(200, { 'Content-Type': 'image/png' }); return fs.createReadStream(menuPng).pipe(res); }
     if (u.pathname === '/search.json') {
       serpHits += 1;
-      if (u.searchParams.get('api_key') === 'bad') {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ error: 'Invalid API key' }));
-      }
+      if (u.searchParams.get('api_key') === 'bad') { res.writeHead(401, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: 'Invalid API key' })); }
       const engine = u.searchParams.get('engine');
       res.writeHead(200, { 'Content-Type': 'application/json' });
       if (engine === 'google_maps') {
         const q = u.searchParams.get('q') || '';
-        if (q.includes('Cơm Tấm A')) {
-          return res.end(JSON.stringify({
-            place_results: { title: 'Cơm Tấm A', data_id: 'data_a', place_id: 'pid_a', rating: 4.5, reviews: 120, open_state: 'Mở cửa', operating_hours: { monday: '07:00–21:00' }, gps_coordinates: { latitude: 10.835, longitude: 106.665 } },
-          }));
-        }
-        return res.end(JSON.stringify({
-          place_results: { title: 'Quán Đã Đóng', data_id: 'data_b', place_id: 'pid_b', rating: 3.9, reviews: 10, open_state: 'Permanently closed' },
-        }));
+        const body = q.includes('Cơm Tấm A')
+          ? { place_results: { title: 'Cơm Tấm A', data_id: 'data_a', place_id: 'pid_a', rating: 4.5, reviews: 120, open_state: 'Mở cửa', operating_hours: { monday: '07:00–21:00' }, gps_coordinates: { latitude: 10.835, longitude: 106.665 } } }
+          : { place_results: { title: 'Quán Đã Đóng', data_id: 'data_b', place_id: 'pid_b', rating: 3.9, reviews: 10, open_state: 'Permanently closed' } };
+        return res.end(JSON.stringify(body));
       }
-      if (engine === 'google_maps_photos') {
-        return res.end(JSON.stringify({ photos: [{ image: `${base}/menu.png` }] }));
-      }
+      if (engine === 'google_maps_photos') return res.end(JSON.stringify({ photos: [{ image: `${base}/menu.png` }] }));
     }
     res.writeHead(404); res.end();
   });
@@ -127,6 +115,10 @@ c.move_to(25,25); PangoCairo.show_layout(c,l); s.write_to_png(${JSON.stringify(m
       SCRIPT, '--api', `${base}/v1`, '--serp-base', `${base}/search.json`, '--limit', '1',
     ], { env: { ...process.env, SERPAPI_API_KEY: 'bad' }, encoding: 'utf8' })).stdout);
     assert.equal(bad.errors, 1);
+    const capped = JSON.parse((await execFileAsync('node', [
+      SCRIPT, '--api', `${base}/v1`, '--serp-base', `${base}/search.json`, '--limit', '2', '--max-calls', '1',
+    ], { env: { ...process.env, SERPAPI_API_KEY: 'test_key' }, encoding: 'utf8' })).stdout);
+    assert.equal(capped.serpCalls, 1);
 
     console.log('serpapi-enrich.test.cjs ALL OK');
   } finally {

@@ -10,7 +10,12 @@ const DEFAULT_SERP = 'https://serpapi.com/search.json';
 const DAY_MAP = {
   monday: 'mon', tuesday: 'tue', wednesday: 'wed', thursday: 'thu', friday: 'fri', saturday: 'sat', sunday: 'sun',
   thu_hai: 'mon', thu_ba: 'tue', thu_tu: 'wed', thu_nam: 'thu', thu_sau: 'fri', thu_bay: 'sat', chu_nhat: 'sun',
+  thu_2: 'mon', thu_3: 'tue', thu_4: 'wed', thu_5: 'thu', thu_6: 'fri', thu_7: 'sat',
 };
+const STOP_WORDS = new Set([
+  'quan', 'tiem', 'nha', 'hang', 'duong', 'phuong', 'go', 'vap', 'tp', 'hcm', 'vietnam',
+  'food', 'tea', 'coffee', 'cafe', 'drink', 'ngon', 'sach', 're', 'moi', 'plus', 'chi', 'nhanh',
+]);
 const PHONE_RE = /(?:\+84|0)\d{2,3}[\s.-]?\d{3}[\s.-]?\d{3,4}\b/g;
 const YEAR_RE = /\b20[1-3]\d\b/g;
 const PRICE_RE = /(\d{1,3}(?:[.,]\d{3})+|\d{1,3})\s*(?:k|ngh[ìi]n|[đd](?:\b|$)|vn[đd])?/gi;
@@ -81,14 +86,11 @@ export function parsePriceText(text) {
 
 export function parseMenuText(rawText) {
   const prices = [];
-  const dishes = [];
-  const seen = new Set();
   for (const rawLine of String(rawText || '').split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line || line.length > 200) continue;
     const stripped = line.replace(PHONE_RE, ' ').replace(YEAR_RE, ' ');
     if (/(?:hotline|sdt|sđt|điện thoại|zalo|địa chỉ)/i.test(stripped)) continue;
-    const lp = [];
     for (const m of stripped.matchAll(PRICE_RE)) {
       const full = m[0].trim();
       const numStr = m[1];
@@ -96,41 +98,48 @@ export function parseMenuText(rawText) {
       if (/k|ngh[ìi]n/i.test(full)) vnd = Math.round(Number(numStr.replace(/[.,]/g, '')) * 1000);
       else if (/[.,]\d{3}/.test(numStr)) vnd = Number(numStr.replace(/[.,]/g, ''));
       else if (/[đd]|vn[đd]/i.test(full) && Number(numStr) >= 5000) vnd = Number(numStr);
-      if (vnd != null && vnd >= 5000 && vnd <= 5000000) { lp.push(vnd); prices.push(vnd); }
+      if (vnd != null && vnd >= 5000 && vnd <= 5000000) prices.push(vnd);
     }
-    if (!lp.length) continue;
-    const name = stripped.replace(PRICE_RE, (m, n) => (/[kđd.,]/i.test(m) && Number(n.replace(/[.,]/g, '')) >= 5 ? ' ' : m)).replace(/[-–—:|•·./]+/g, ' ').replace(/\s+/g, ' ').trim();
-    if (name.length >= 2 && !seen.has(normVi(name))) { seen.add(normVi(name)); dishes.push(name.slice(0, 80)); }
   }
-  return { priceMinVnd: prices.length ? Math.min(...prices) : null, priceMaxVnd: prices.length ? Math.max(...prices) : null, featuredDishes: dishes.slice(0, 8) };
+  if (!prices.length) return { priceMinVnd: null, priceMaxVnd: null };
+  const main = prices.filter((v) => v >= 12000);
+  const pool = main.length >= 2 ? main : prices;
+  return { priceMinVnd: Math.min(...pool), priceMaxVnd: Math.max(...pool) };
+}
+
+export function nameMatches(placeName, candidateTitle) {
+  const a = normVi(placeName).replace(/[^a-z0-9]+/g, ' ').trim();
+  const b = normVi(candidateTitle).replace(/[^a-z0-9]+/g, ' ').trim();
+  if (!a || !b) return false;
+  if (a.includes(b) || b.includes(a)) return true;
+  const tok = (s, drop) => s.split(' ').filter((w) => w.length >= 2 && (!drop || !STOP_WORDS.has(w)));
+  const ta = tok(a, true);
+  const tb = new Set(tok(b, true));
+  return ta.length && tb.size ? ta.some((w) => tb.has(w)) : tok(a, false).some((w) => new Set(tok(b, false)).has(w));
 }
 
 export function pickBestMatch(place, serpJson) {
-  if (serpJson?.place_results) return serpJson.place_results;
-  const list = Array.isArray(serpJson?.local_results) ? serpJson.local_results : [];
-  if (!list.length) return null;
-  const scored = list.map((item) => {
+  const list = serpJson?.place_results ? [serpJson.place_results] : (Array.isArray(serpJson?.local_results) ? serpJson.local_results : []);
+  const scored = list.filter((item) => nameMatches(place.name, item?.title)).map((item) => {
     const g = item.gps_coordinates;
-    const dist = g && Number.isFinite(g.latitude) && Number.isFinite(g.longitude)
-      ? haversineMeters(place.lat, place.lng, g.latitude, g.longitude) : 99999;
+    const dist = g && Number.isFinite(g.latitude) && Number.isFinite(g.longitude) ? haversineMeters(place.lat, place.lng, g.latitude, g.longitude) : 0;
     return { item, dist };
-  }).sort((a, b) => a.dist - b.dist);
-  return scored[0].dist <= 1200 ? scored[0].item : list[0];
+  }).filter((x) => x.dist <= 1500).sort((a, b) => a.dist - b.dist);
+  return scored.length ? scored[0].item : null;
 }
 
 const sqlStr = (v) => (v == null ? 'NULL' : `'${String(v).replace(/'/g, "''")}'`);
-const sqlArr = (arr) => (arr?.length ? `ARRAY[${arr.map(sqlStr).join(', ')}]::text[]` : `'{}'::text[]`);
 
 export function buildPlaceUpdateSql(rec) {
+  const pMin = Number.isFinite(Number(rec.priceMinVnd)) ? Math.round(Number(rec.priceMinVnd)) : null;
+  const pMax = Number.isFinite(Number(rec.priceMaxVnd)) ? Math.round(Number(rec.priceMaxVnd)) : pMin;
   const sets = [
-    `operating_status = ${sqlStr(rec.operatingStatus)}`,
+    `operating_status = ${sqlStr(rec.operatingStatus || 'open')}`,
     ...(rec.openingHoursJson ? [`opening_hours_json = ${sqlStr(JSON.stringify(rec.openingHoursJson))}::jsonb`] : []),
-    ...(rec.priceMinVnd != null ? [`price_min_vnd = ${rec.priceMinVnd}`, `price_max_vnd = ${rec.priceMaxVnd ?? rec.priceMinVnd}`, `price_unit = ${sqlStr(rec.priceUnit)}`, `price_type = 'dine_in'`] : []),
-    ...(rec.featuredDishes?.length ? [`featured_dishes = ${sqlArr(rec.featuredDishes)}`] : []),
+    ...(pMin != null ? [`price_min_vnd = ${pMin}`, `price_max_vnd = ${pMax}`, `price_unit = ${sqlStr(rec.priceUnit || 'dish')}`, `price_type = 'dine_in'`] : []),
     ...(rec.googlePlaceId ? [`google_place_id = ${sqlStr(rec.googlePlaceId)}`] : []),
     ...(rec.googlePhotosUrl ? [`google_photos_url = ${sqlStr(rec.googlePhotosUrl)}`] : []),
-    `verified_at = now()`,
-    `updated_at = now()`,
+    `verified_at = now()`, `updated_at = now()`,
   ];
   return `UPDATE places SET ${sets.join(', ')} WHERE id = ${sqlStr(rec.placeId)};`;
 }
@@ -164,66 +173,52 @@ async function ocrUrlImages(urls) {
 function parseFlags(argv) {
   const flags = {};
   for (let i = 0; i < argv.length; i += 1) {
-    const a = argv[i];
-    if (!a.startsWith('--')) continue;
-    const k = a.slice(2);
-    if (['key-stdin', 'include-priced'].includes(k)) flags[k] = true;
-    else flags[k] = argv[++i] ?? '';
+    if (!argv[i].startsWith('--')) continue;
+    const k = argv[i].slice(2);
+    flags[k] = ['key-stdin', 'include-priced'].includes(k) ? true : (argv[++i] ?? '');
   }
   return flags;
 }
 
-async function readKey(flags) {
-  if (flags['key-stdin']) return fs.readFileSync(0, 'utf8').trim();
-  return (process.env.SERPAPI_API_KEY || '').trim();
-}
+const readKey = (flags) => (flags['key-stdin'] ? fs.readFileSync(0, 'utf8') : (process.env.SERPAPI_API_KEY || '')).trim();
 
 async function main() {
   const flags = parseFlags(process.argv.slice(2));
-  const apiKey = await readKey(flags);
+  const apiKey = readKey(flags);
   if (!apiKey) throw new Error('Thiếu SERPAPI_API_KEY (truyền qua env hoặc --key-stdin)');
   const apiUrl = (flags.api || DEFAULT_API).replace(/\/$/, '');
   const serpBase = flags['serp-base'] || DEFAULT_SERP;
   const limit = Math.max(1, Math.min(200, Number(flags.limit || 5) || 5));
   const maxMenuCalls = Math.max(0, Number(flags['max-menu-calls'] ?? limit));
+  const maxCalls = Math.max(1, Number(flags['max-calls'] || 200) || 200);
   const cachePath = flags.cache ? path.resolve(flags.cache) : null;
   const cache = cachePath && fs.existsSync(cachePath) ? JSON.parse(fs.readFileSync(cachePath, 'utf8')) : {};
-
   const catRes = await fetch(`${apiUrl}/catalog`, { signal: AbortSignal.timeout(15000) });
   if (!catRes.ok) throw new Error(`Không tải được /catalog (HTTP ${catRes.status})`);
   const { places = [] } = await catRes.json();
   const normArea = normVi(flags.area || 'Gò Vấp');
   const targets = places.filter((p) => (!normArea || normVi(p.area) === normArea) && (flags['include-priced'] || p.priceMinVnd == null)).slice(0, limit);
-
-  let serpCalls = 0;
-  let menuCalls = 0;
-  const results = [];
+  let serpCalls = 0; let menuCalls = 0; const results = [];
   for (const p of targets) {
     if (cache[p.id]) { results.push({ ...cache[p.id], fromCache: true }); continue; }
+    if (serpCalls >= maxCalls) break;
     try {
       serpCalls += 1;
       const sJson = await serpFetch(serpBase, { engine: 'google_maps', type: 'search', q: `${p.name} ${p.address}`, ll: `@${p.lat},${p.lng},16z`, hl: 'vi', gl: 'vn' }, apiKey);
       const match = pickBestMatch(p, sJson);
-      const operatingStatus = parseOperatingStatus(match);
-      const openingHoursJson = parseOperatingHours(match?.operating_hours);
+      const operatingStatus = match ? parseOperatingStatus(match) : null;
+      const openingHoursJson = match ? parseOperatingHours(match.operating_hours) : null;
       let { priceMinVnd, priceMaxVnd } = parsePriceText(match?.price);
       let priceSource = priceMinVnd != null ? 'google_maps_range' : null;
-      let featuredDishes = [];
       let menuPhotoUrls = [];
-      if (operatingStatus === 'open' && priceMinVnd == null && match?.data_id && menuCalls < maxMenuCalls) {
-        menuCalls += 1;
-        serpCalls += 1;
+      if (match && operatingStatus === 'open' && priceMinVnd == null && match.data_id && menuCalls < maxMenuCalls && serpCalls < maxCalls) {
+        menuCalls += 1; serpCalls += 1;
         try {
           const pJson = await serpFetch(serpBase, { engine: 'google_maps_photos', data_id: match.data_id, category_id: 'CgIYIQ', hl: 'vi' }, apiKey);
           menuPhotoUrls = (pJson?.photos || []).map((x) => x.image || x.thumbnail).filter(Boolean).slice(0, 2);
           if (menuPhotoUrls.length) {
-            const ocrParsed = parseMenuText(await ocrUrlImages(menuPhotoUrls));
-            if (ocrParsed.priceMinVnd != null) {
-              priceMinVnd = ocrParsed.priceMinVnd;
-              priceMaxVnd = ocrParsed.priceMaxVnd;
-              featuredDishes = ocrParsed.featuredDishes;
-              priceSource = 'google_maps_menu_ocr';
-            }
+            const ocr = parseMenuText(await ocrUrlImages(menuPhotoUrls));
+            if (ocr.priceMinVnd != null) { priceMinVnd = ocr.priceMinVnd; priceMaxVnd = ocr.priceMaxVnd; priceSource = 'google_maps_menu_ocr'; }
           }
         } catch {}
       }
@@ -231,26 +226,22 @@ async function main() {
         placeId: p.id, name: p.name, address: p.address, matchedTitle: match?.title || null,
         operatingStatus, rating: match?.rating ?? null, reviews: match?.reviews ?? null,
         openingHoursJson, priceMinVnd, priceMaxVnd, priceUnit: p.category === 'cafe' ? 'drink' : 'dish',
-        priceSource, featuredDishes, googlePlaceId: match?.place_id || null,
+        priceSource, googlePlaceId: match?.place_id || null,
         googlePhotosUrl: match?.link || (match?.place_id ? `https://www.google.com/maps/place/?q=place_id:${match.place_id}` : null),
         menuPhotoCount: menuPhotoUrls.length, error: null,
       };
       cache[p.id] = rec;
       if (cachePath) fs.writeFileSync(cachePath, JSON.stringify(cache, null, 2), 'utf8');
       results.push({ ...rec, fromCache: false });
-    } catch (err) {
-      results.push({ placeId: p.id, name: p.name, error: err.message });
-    }
+    } catch (err) { results.push({ placeId: p.id, name: p.name, error: err.message }); }
   }
   const sqlLines = results.filter((r) => !r.error && r.matchedTitle).map(buildPlaceUpdateSql);
   if (flags['sql-out']) fs.writeFileSync(path.resolve(flags['sql-out']), sqlLines.join('\n') + (sqlLines.length ? '\n' : ''), 'utf8');
   const summary = {
-    processed: results.length, serpCalls, menuCalls,
+    processed: results.length, matched: results.filter((r) => r.matchedTitle).length, serpCalls, menuCalls,
     withPrice: results.filter((r) => r.priceMinVnd != null).length,
     closedDetected: results.filter((r) => r.operatingStatus && r.operatingStatus !== 'open').length,
-    withRating: results.filter((r) => r.rating != null).length,
-    errors: results.filter((r) => r.error).length,
-    results,
+    withRating: results.filter((r) => r.rating != null).length, errors: results.filter((r) => r.error).length, results,
   };
   if (flags.out) fs.writeFileSync(path.resolve(flags.out), JSON.stringify(summary, null, 2), 'utf8');
   console.log(JSON.stringify(summary, null, 2));

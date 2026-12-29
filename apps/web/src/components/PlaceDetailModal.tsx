@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ArrowSquareOut, BookmarkSimple, CaretRight, Check, Clock, Copy, MapPin, NavigationArrow, Play, X } from '@phosphor-icons/react';
-import { formatPriceRange, getReviewerCount, type Place } from '../data/mockData';
+import { ArrowSquareOut, BookmarkSimple, CaretRight, Check, Clock, Copy, Images, MapPin, NavigationArrow, Play, Tag, X } from '@phosphor-icons/react';
+import { getReviewerCount, type Place } from '../data/mockData';
+import { formatPlacePriceFull, getPlaceHoursBadge, getPlaceMenuAction, getPriceSourceNote } from '../lib/placeMeta';
 import { isSafeHttpsUrl, openSafeHttpsUrl } from '../lib/safeUrl';
 import { theme } from '../theme';
 
@@ -27,6 +28,11 @@ export function PlaceDetailModal({
   }, [place?.id]);
 
   if (!place) return null;
+
+  const priceInfo = formatPlacePriceFull(place);
+  const hoursInfo = getPlaceHoursBadge(place);
+  const menuAction = getPlaceMenuAction(place);
+  const hoursColor = hoursInfo.tone === 'open' ? theme.success : hoursInfo.tone === 'closed' ? theme.warn : theme.textMuted;
 
   function openMaps() {
     if (!place) return;
@@ -74,21 +80,24 @@ export function PlaceDetailModal({
               <Text style={styles.address}>{place.address}</Text>
             </View>
 
-            <View style={styles.statsRow}>
-              <Text style={styles.statText}>
-                {formatPriceRange(place)}
-              </Text>
-              <Text style={styles.statText}>Kiểm tra {place.verifiedAt}</Text>
+            <View style={styles.factsGrid}>
+              <View style={styles.factBox}>
+                <View style={styles.factHeader}>
+                  <Tag size={13} color={theme.textMuted} />
+                  <Text style={styles.factLabel}>Giá tham khảo</Text>
+                </View>
+                <Text style={[styles.factValue, !priceInfo.known && styles.factValueMuted]}>{priceInfo.text}</Text>
+              </View>
+              <View style={styles.factBox}>
+                <View style={styles.factHeader}>
+                  <Clock size={13} color={theme.textMuted} />
+                  <Text style={styles.factLabel}>Giờ mở cửa</Text>
+                </View>
+                <Text style={[styles.factValue, { color: hoursColor }]}>{hoursInfo.detailLabel}</Text>
+              </View>
             </View>
 
-            <View style={styles.hoursRow}>
-              <Clock size={14} color={theme.textSecondary} />
-              <Text style={styles.hoursText}>
-                {place.openingHoursText ?? 'Chưa rõ giờ mở cửa'}
-              </Text>
-            </View>
-
-            <Text style={styles.priceWarn}>Giá trong clip có thể đã thay đổi theo thời điểm.</Text>
+            <Text style={styles.priceWarn}>{getPriceSourceNote(place)}</Text>
             <Text style={styles.summary}>{place.summaryText}</Text>
 
             <View style={styles.sectionHeader}>
@@ -126,6 +135,11 @@ export function PlaceDetailModal({
                   <Text style={styles.lockedText}>Đang xác minh lại địa chỉ</Text>
                 </View>
               )}
+              <Pressable style={styles.secondaryBtn} onPress={() => openSafeHttpsUrl(menuAction.url)}>
+                <Images size={14} color={theme.textPrimary} />
+                <Text style={styles.secondaryBtnText}>{menuAction.label}</Text>
+                <ArrowSquareOut size={13} color={theme.textSecondary} />
+              </Pressable>
               {isSafeHttpsUrl(place.shopeefoodUrl) && (
                 <Pressable style={styles.secondaryBtn} onPress={() => openSafeHttpsUrl(place.shopeefoodUrl)}>
                   <Text style={styles.secondaryBtnText}>ShopeeFood</Text>
@@ -161,10 +175,12 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, fontWeight: '600', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro', letterSpacing: -0.3 },
   metaLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   address: { flex: 1, fontSize: 13.5, color: theme.textSecondary, fontFamily: 'Be Vietnam Pro' },
-  statsRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  statText: { fontSize: 13.5, fontWeight: '600', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro', fontVariant: ['tabular-nums'] },
-  hoursRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  hoursText: { fontSize: 13.5, color: theme.textSecondary, fontFamily: 'Be Vietnam Pro', fontVariant: ['tabular-nums'] },
+  factsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  factBox: { flex: 1, minWidth: 190, backgroundColor: theme.surfaceMuted, borderRadius: 12, padding: 11, gap: 4 },
+  factHeader: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  factLabel: { fontSize: 12, fontWeight: '500', color: theme.textSecondary, fontFamily: 'Be Vietnam Pro' },
+  factValue: { fontSize: 13.5, fontWeight: '600', color: theme.textPrimary, fontFamily: 'Be Vietnam Pro', fontVariant: ['tabular-nums'] },
+  factValueMuted: { color: theme.textMuted, fontWeight: '500' },
   priceWarn: { fontSize: 12.5, color: theme.textMuted, fontFamily: 'Be Vietnam Pro' },
   summary: { fontSize: 14, lineHeight: 20, color: theme.textPrimary, fontFamily: 'Be Vietnam Pro' },
   sectionHeader: { marginTop: 4 },

@@ -30,12 +30,13 @@ async function run() {
   assert.equal(mod.pickBestMatch({ name: 'Tiệm Tobokki - Food & Tea HOA MÙA HÈ', lat: 10.83, lng: 106.68 }, { place_results: { title: 'Tiệm HOA MÙA HÈ', gps_coordinates: { latitude: 10.83, longitude: 106.68 } } })?.title, 'Tiệm HOA MÙA HÈ');
 
   const sql = mod.buildPlaceUpdateSql({
-    placeId: "p'1", operatingStatus: 'open', priceMinVnd: 35000, priceMaxVnd: 55000,
+    placeId: "p'1", operatingStatus: 'open', priceMinVnd: 35000, priceMaxVnd: null,
     priceUnit: 'dish', googlePlaceId: "ChIJ'123",
   });
-  assert.match(sql, /price_min_vnd = 35000/);
+  assert.match(sql, /price_min_vnd = 35000, price_max_vnd = 35000/);
   assert.match(sql, /ChIJ''123/);
   assert.doesNotMatch(sql, /featured_dishes/);
+  assert.doesNotMatch(mod.buildPlaceUpdateSql({ placeId: 'p2', operatingStatus: 'open', priceMinVnd: null, priceMaxVnd: null }), /price_min_vnd/);
 
   // 2. Real end-to-end test with mock catalog + mock SerpApi + real tesseract PNG OCR
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rmap-serp-test-'));

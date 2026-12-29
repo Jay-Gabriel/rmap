@@ -15,6 +15,7 @@ const DAY_MAP = {
 const STOP_WORDS = new Set([
   'quan', 'tiem', 'nha', 'hang', 'duong', 'phuong', 'go', 'vap', 'tp', 'hcm', 'vietnam',
   'food', 'tea', 'coffee', 'cafe', 'drink', 'ngon', 'sach', 're', 'moi', 'plus', 'chi', 'nhanh',
+  'pho', 'bun', 'com', 'banh', 'lau', 'nuong', 'tra', 'sua', 'oc', 'bo', 'ga', 'mi',
 ]);
 const PHONE_RE = /(?:\+84|0)\d{2,3}[\s.-]?\d{3}[\s.-]?\d{3,4}\b/g;
 const YEAR_RE = /\b20[1-3]\d\b/g;
@@ -129,10 +130,12 @@ export function pickBestMatch(place, serpJson) {
 }
 
 const sqlStr = (v) => (v == null ? 'NULL' : `'${String(v).replace(/'/g, "''")}'`);
+const toPosInt = (v) => (v != null && v !== '' && Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)) : null);
 
 export function buildPlaceUpdateSql(rec) {
-  const pMin = Number.isFinite(Number(rec.priceMinVnd)) ? Math.round(Number(rec.priceMinVnd)) : null;
-  const pMax = Number.isFinite(Number(rec.priceMaxVnd)) ? Math.round(Number(rec.priceMaxVnd)) : pMin;
+  const pMin = toPosInt(rec.priceMinVnd);
+  const pMaxRaw = toPosInt(rec.priceMaxVnd);
+  const pMax = pMin != null ? Math.max(pMin, pMaxRaw ?? pMin) : null;
   const sets = [
     `operating_status = ${sqlStr(rec.operatingStatus || 'open')}`,
     ...(rec.openingHoursJson ? [`opening_hours_json = ${sqlStr(JSON.stringify(rec.openingHoursJson))}::jsonb`] : []),

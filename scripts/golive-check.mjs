@@ -37,7 +37,8 @@ export function summarizeGates(gates) {
   const count = (status) => list.filter((g) => g.status === status).length;
   const [passed, failed] = [count('PASS'), count('FAIL')];
   const skipped = list.length - passed - failed;
-  return { verdict: failed > 0 ? 'BLOCKED' : 'GO_LIVE_READY', passed, failed, skipped, gates: list };
+  const verdict = failed || !list.length ? 'BLOCKED' : skipped ? 'OFFLINE_ONLY' : 'GO_LIVE_READY';
+  return { verdict, passed, failed, skipped, gates: list };
 }
 
 function dirSizeBytes(dir) {
@@ -89,21 +90,25 @@ function runDeployConfigsGate() {
   return { name: 'deploy_configs', status: safety.ok ? 'PASS' : 'FAIL', durationMs: Date.now() - start, filesChecked: PROD_CONFIG_FILES.length, forbiddenFound: safety.found };
 }
 
-async function runLiveCatalogProbe(apiUrl) {
+export async function runLiveCatalogProbe(apiUrl, request = fetch) {
   const start = Date.now();
-  const target = new URL('/v1/catalog', apiUrl).href;
   try {
-    const res = await fetch(target, { signal: AbortSignal.timeout(5000) });
+    const target = new URL('/v1/catalog', apiUrl).href;
+    const res = await request(target, { signal: AbortSignal.timeout(5000) });
     const latencyMs = Date.now() - start;
     if (!res.ok) return { name: 'live_catalog_probe', status: 'FAIL', latencyMs, detail: `HTTP ${res.status} at ${target}` };
     const data = await res.json();
     const places = Array.isArray(data?.places) ? data.places : [];
+    const nonblank = (value) => typeof value === 'string' && value.trim().length > 0;
+    if (!places.length || places.some((p) => !nonblank(p?.id) || !nonblank(p?.name))) {
+      return { name: 'live_catalog_probe', status: 'FAIL', latencyMs, detail: 'empty or invalid places' };
+    }
     const goVap = places.filter((p) => /g[òo]\s*v[ấa]p/i.test(`${p?.area ?? ''} ${p?.address ?? ''}`));
     const withPrice = goVap.filter((p) => p?.priceMinVnd > 0 || p?.priceMaxVnd > 0);
     const goVapPriceRatio = goVap.length ? Number((withPrice.length / goVap.length).toFixed(3)) : 0;
     return { name: 'live_catalog_probe', status: 'PASS', latencyMs, totalPlaces: places.length, goVapPlaces: goVap.length, goVapPriceRatio };
   } catch (err) {
-    return { name: 'live_catalog_probe', status: 'SKIPPED', durationMs: Date.now() - start, detail: `unreachable (${target}): ${err?.cause?.code || err?.name || err?.message}` };
+    return { name: 'live_catalog_probe', status: 'FAIL', durationMs: Date.now() - start, detail: err?.cause?.code || err?.name };
   }
 }
 
@@ -111,7 +116,7 @@ async function main() {
   const args = process.argv.slice(2);
   const skipLive = args.includes('--skip-live');
   const apiUrlIdx = args.indexOf('--api-url');
-  const apiUrl = apiUrlIdx >= 0 && args[apiUrlIdx + 1] ? args[apiUrlIdx + 1] : 'http://127.0.0.1:4000';
+  const apiUrl = apiUrlIdx >= 0 ? args[apiUrlIdx + 1] : 'http://127.0.0.1:4000';
 
   const gates = [
     runShell('api_build_and_test', 'npm run typecheck && npm run build && npm test', join(ROOT_DIR, 'apps/api')),
@@ -129,7 +134,7 @@ async function main() {
 
   const report = summarizeGates(gates);
   console.log(JSON.stringify(report, null, 2));
-  process.exit(report.verdict === 'GO_LIVE_READY' ? 0 : 1);
+  process.exit(report.verdict === 'BLOCKED' ? 1 : 0);
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {

@@ -113,10 +113,10 @@ export function nameMatches(placeName, candidateTitle) {
   const b = normVi(candidateTitle).replace(/[^a-z0-9]+/g, ' ').trim();
   if (!a || !b) return false;
   if (a.includes(b) || b.includes(a)) return true;
-  const tok = (s, drop) => s.split(' ').filter((w) => w.length >= 2 && (!drop || !STOP_WORDS.has(w)));
-  const ta = tok(a, true);
-  const tb = new Set(tok(b, true));
-  return ta.length && tb.size ? ta.some((w) => tb.has(w)) : tok(a, false).some((w) => new Set(tok(b, false)).has(w));
+  const tok = (s) => s.split(' ').filter((w) => w.length >= 2 && !STOP_WORDS.has(w));
+  const ta = tok(a);
+  const tb = new Set(tok(b));
+  return Boolean(ta.length && tb.size) && ta.some((w) => tb.has(w));
 }
 
 export function pickBestMatch(place, serpJson) {

@@ -27,6 +27,7 @@ async function run() {
   assert.deepEqual(mod.parsePriceText('$$'), { priceMinVnd: null, priceMaxVnd: null });
   assert.deepEqual(mod.parseMenuText('Topping 5k\nTrà sữa 28k\nTokbokki 40k'), { priceMinVnd: 28000, priceMaxVnd: 40000 });
   assert.equal(mod.pickBestMatch({ name: 'Quán Phở Ngon Đường 59', lat: 10.84, lng: 106.66 }, { place_results: { title: 'Thiên Vương - Gà Mẹt • Lẩu Ngon', gps_coordinates: { latitude: 10.84, longitude: 106.66 } } }), null);
+  assert.equal(mod.nameMatches('Quán Phở A', 'Quán Phở B'), false);
   assert.equal(mod.pickBestMatch({ name: 'Tiệm Tobokki - Food & Tea HOA MÙA HÈ', lat: 10.83, lng: 106.68 }, { place_results: { title: 'Tiệm HOA MÙA HÈ', gps_coordinates: { latitude: 10.83, longitude: 106.68 } } })?.title, 'Tiệm HOA MÙA HÈ');
 
   const sql = mod.buildPlaceUpdateSql({

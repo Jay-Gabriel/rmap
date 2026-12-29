@@ -22,15 +22,14 @@ import { PlaceDetailModal } from '../src/components/PlaceDetailModal';
 import { PlaceMap, type MapCameraTarget } from '../src/components/PlaceMap.web';
 import {
   formatDistance,
-  formatPriceRange,
   normalizeVietnamese,
   type CollectionIconKey,
   type Place,
   type SaveKind,
 } from '../src/data/mockData';
 import { VIETNAM_REGIONS } from '../src/data/vietnamProvinces';
+import { formatPlacePriceCompact, getPlaceHoursBadge, getPlaceMenuAction } from '../src/lib/placeMeta';
 import {
-  buildGoogleMapsUrl,
   buildShareSummary,
   findMeetingPointCandidates,
   haversineMeters,
@@ -363,7 +362,7 @@ export default function HomeScreen() {
   );
 
   const sidebarContent = (
-    <View style={[styles.sidebar, isTablet && styles.sidebarTablet, isMobile && { width: '100%' as never, borderRightWidth: 0 }]}>
+    <View style={[styles.sidebar, isTablet && styles.sidebarTablet, isMobile && styles.sidebarMobile]}>
       {!showingCollections && (
         <>
           <div style={{ position: 'relative', zIndex: 42 }}>
@@ -554,7 +553,10 @@ export default function HomeScreen() {
               const isSelected = place.id === selectedId;
               const isSaved = Boolean(saved[place.id]);
               const dist = distanceFromAnchor(place);
-              const mapsHref = place.googlePhotosUrl || buildGoogleMapsUrl(place);
+              const priceInfo = formatPlacePriceCompact(place);
+              const hoursInfo = getPlaceHoursBadge(place);
+              const menuAction = getPlaceMenuAction(place);
+              const hoursColor = hoursInfo.tone === 'open' ? theme.success : hoursInfo.tone === 'closed' ? theme.warn : theme.textMuted;
               const isCopied = copiedPlaceId === place.id;
               return (
                 <div
@@ -615,14 +617,20 @@ export default function HomeScreen() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12.5, color: theme.textSecondary }}>
                       <MapPin size={12} color={theme.textMuted} weight="regular" />
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {place.shortStreet}{place.isOpenNow === true ? ' · Đang mở' : ''}
+                        {place.shortStreet}
                       </span>
                     </div>
-                    <div className="rmap-num" style={{ fontSize: 12.5, color: theme.textPrimary, fontWeight: 500 }}>
-                      {formatPriceRange(place)} · <span style={{ color: theme.textMuted, fontWeight: 400 }}>Kiểm tra {place.verifiedAt}</span>
+                    <div className="rmap-num" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6, fontSize: 12.5 }}>
+                      <span style={{ color: priceInfo.known ? theme.textPrimary : theme.textMuted, fontWeight: priceInfo.known ? 600 : 400 }}>
+                        {priceInfo.text}
+                      </span>
+                      <span style={{ color: theme.textMuted }}>·</span>
+                      <span style={{ color: hoursColor, fontWeight: hoursInfo.tone === 'unknown' ? 400 : 600 }}>
+                        {hoursInfo.shortLabel}
+                      </span>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 1 }}>
-                      <button type="button" onClick={(e) => { e.stopPropagation(); openSafeHttpsUrl(mapsHref); }} style={webInlineActionStyle}>
+                      <button type="button" onClick={(e) => { e.stopPropagation(); openSafeHttpsUrl(menuAction.url); }} style={webInlineActionStyle}>
                         Maps &amp; ảnh <ArrowSquareOut size={11} weight="bold" />
                       </button>
                       <button type="button" onClick={(e) => { e.stopPropagation(); void sharePlace(place); }} style={{ ...webInlineActionStyle, color: isCopied ? theme.success : theme.textSecondary }}>
@@ -794,38 +802,48 @@ export default function HomeScreen() {
 
             {!isMobile && <OnekoCat />}
 
-            {isMobile && activePlace && (
-              <View style={styles.mobilePopupCard}>
-                <Image source={{ uri: activePlace.coverImageUrl || "./rmap/assets/building.png" }} style={styles.mobilePopupImg} />
-                <View style={styles.mobilePopupInfo}>
-                  <View style={styles.mobilePopupTop}>
-                    <Text style={styles.mobilePopupTitle} numberOfLines={1}>{activePlace.name}</Text>
-                    <Pressable onPress={() => setSelectedId(null)} style={styles.clearBtn} accessibilityLabel="Đóng">
-                      <X size={16} color={theme.textSecondary} />
-                    </Pressable>
-                  </View>
-                  <Text style={styles.mobilePopupMeta} numberOfLines={1}>
-                    {formatPriceRange(activePlace)}{distanceFromAnchor(activePlace) != null ? ` · ${formatDistance(distanceFromAnchor(activePlace))}` : ''} · Kiểm tra {activePlace.verifiedAt}
-                  </Text>
-                  <View style={{flexDirection:'row', gap:6, flexWrap:'wrap'}}>
-                    <Pressable style={[styles.mobileDetailBtn, {backgroundColor: theme.surfaceMuted}]} onPress={() => openSafeHttpsUrl(activePlace.googlePhotosUrl || buildGoogleMapsUrl(activePlace))}>
-                      <Text style={[styles.mobileDetailBtnText, {color: theme.textPrimary}]}>Maps ↗</Text>
-                    </Pressable>
-                    <Pressable style={[styles.mobileDetailBtn, {backgroundColor: theme.surfaceMuted}]} onPress={() => { void sharePlace(activePlace); }}>
-                      <Text style={[styles.mobileDetailBtnText, {color: copiedPlaceId === activePlace.id ? theme.success : theme.textPrimary}]}>{copiedPlaceId === activePlace.id ? 'Đã chép' : 'Gửi nhóm'}</Text>
-                    </Pressable>
-                    {activePlace.directionsEnabled && (
-                      <Pressable style={[styles.mobileDetailBtn, {backgroundColor: theme.surfaceSelected}]} onPress={() => routeRef.current?.(activePlace)}>
-                        <Text style={[styles.mobileDetailBtnText, {color: theme.textPrimary}]}>Chỉ đường</Text>
+            {isMobile && activePlace && (() => {
+              const priceInfo = formatPlacePriceCompact(activePlace);
+              const hoursInfo = getPlaceHoursBadge(activePlace);
+              const menuAction = getPlaceMenuAction(activePlace);
+              const dist = distanceFromAnchor(activePlace);
+              const hoursColor = hoursInfo.tone === 'open' ? theme.success : hoursInfo.tone === 'closed' ? theme.warn : theme.textMuted;
+              return (
+                <View style={styles.mobilePopupCard}>
+                  <Image source={{ uri: activePlace.coverImageUrl || "./rmap/assets/building.png" }} style={styles.mobilePopupImg} />
+                  <View style={styles.mobilePopupInfo}>
+                    <View style={styles.mobilePopupTop}>
+                      <Text style={styles.mobilePopupTitle} numberOfLines={1}>{activePlace.name}</Text>
+                      <Pressable onPress={() => setSelectedId(null)} style={styles.clearBtn} accessibilityLabel="Đóng">
+                        <X size={16} color={theme.textSecondary} />
                       </Pressable>
-                    )}
-                    <Pressable style={styles.mobileDetailBtn} onPress={() => visitPlace(activePlace)}>
-                      <Text style={styles.mobileDetailBtnText}>Chi tiết ›</Text>
-                    </Pressable>
+                    </View>
+                    <Text style={styles.mobilePopupMeta} numberOfLines={1}>
+                      <Text style={{ color: priceInfo.known ? theme.textPrimary : theme.textMuted, fontWeight: priceInfo.known ? '600' : '400' }}>{priceInfo.text}</Text>
+                      {' · '}
+                      <Text style={{ color: hoursColor, fontWeight: hoursInfo.tone === 'unknown' ? '400' : '600' }}>{hoursInfo.shortLabel}</Text>
+                      {dist != null ? ` · ${formatDistance(dist)}` : ''}
+                    </Text>
+                    <View style={{flexDirection:'row', gap:6, flexWrap:'wrap'}}>
+                      <Pressable style={[styles.mobileDetailBtn, {backgroundColor: theme.surfaceMuted}]} onPress={() => openSafeHttpsUrl(menuAction.url)}>
+                        <Text style={[styles.mobileDetailBtnText, {color: theme.textPrimary}]}>Maps ↗</Text>
+                      </Pressable>
+                      <Pressable style={[styles.mobileDetailBtn, {backgroundColor: theme.surfaceMuted}]} onPress={() => { void sharePlace(activePlace); }}>
+                        <Text style={[styles.mobileDetailBtnText, {color: copiedPlaceId === activePlace.id ? theme.success : theme.textPrimary}]}>{copiedPlaceId === activePlace.id ? 'Đã chép' : 'Gửi nhóm'}</Text>
+                      </Pressable>
+                      {activePlace.directionsEnabled && (
+                        <Pressable style={[styles.mobileDetailBtn, {backgroundColor: theme.surfaceSelected}]} onPress={() => routeRef.current?.(activePlace)}>
+                          <Text style={[styles.mobileDetailBtnText, {color: theme.textPrimary}]}>Chỉ đường</Text>
+                        </Pressable>
+                      )}
+                      <Pressable style={styles.mobileDetailBtn} onPress={() => visitPlace(activePlace)}>
+                        <Text style={styles.mobileDetailBtnText}>Chi tiết ›</Text>
+                      </Pressable>
+                    </View>
                   </View>
                 </View>
-              </View>
-            )}
+              );
+            })()}
           </View>
         )}
 
@@ -945,6 +963,7 @@ const styles = StyleSheet.create({
   mainDesktop: { flexDirection: 'row', height: 'calc(100dvh - 56px)' as never },
   sidebar: { width: 'clamp(356px, 26vw, 416px)' as never, height: '100%', backgroundColor: theme.background, borderRightWidth: 1, borderRightColor: theme.border, paddingHorizontal: 16, paddingTop: 14, gap: 10, zIndex: 30 },
   sidebarTablet: { width: 332 },
+  sidebarMobile: { width: '100%', borderRightWidth: 0 },
   clearBtn: { padding: 4 },
   dropdownRow: { flexDirection: 'row', gap: 6, zIndex: 35 },
   dropdownWrap: { flex: 1, position: 'relative' },

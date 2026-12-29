@@ -2,6 +2,8 @@ import {router,useLocalSearchParams} from 'expo-router';
 import {useState} from 'react';
 import {Baby,BookmarkSimple,Car,Clock,Copy,MapPin,MapTrifold,NavigationArrow,PawPrint,Tag,Wind} from '@phosphor-icons/react';
 import {api,useRMapStore} from '../../src/lib/rmapStore';
+import {formatPlacePriceFull,getPlaceHoursBadge,getPriceSourceNote} from '../../src/lib/placeMeta';
+import {isSafeHttpsUrl} from '../../src/lib/safeUrl';
 import {loadSavedPlaces,persistSavedPlaces} from '../../src/lib/savedPlaces';
 import {DitherAvatar} from '../../src/components/DitherAvatar';
 import {Clip,Notice,Page,PlaceArt} from '../../src/components/Profile';
@@ -9,7 +11,6 @@ import {Clip,Notice,Page,PlaceArt} from '../../src/components/Profile';
 const icons={airConditioning:Wind,carParking:Car,kidsPlayArea:Baby,petFriendly:PawPrint};
 const amenities={airConditioning:'Điều hòa',carParking:'Bãi ô tô',kidsPlayArea:'Khu trẻ em',petFriendly:'Thú cưng'};
 const reasons={wrong_branch:'Sai chi nhánh',closed:'Đóng cửa',price_or_name_changed:'Thay đổi giá hoặc tên',broken_video:'Video lỗi',other:'Khác'};
-const unit:Record<string,string>={dish:'món',drink:'đồ uống',person:'người'};
 export default function Branch(){
   const {id,reviewer,collection}=useLocalSearchParams<{id:string;reviewer?:string;collection?:string}>();
   const {places,getReviewerBySlug,getPlaceById,error,loading}=useRMapStore();
@@ -35,7 +36,10 @@ export default function Branch(){
     setMsg(persistSavedPlaces(next)?'':'Chỉ lưu tạm trên thiết bị');
   }
   const mapsUrl='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.mapsQuery);
-  const prices=[p.priceMinVnd,p.priceMaxVnd].filter(n=>n!=null).map(n=>n!.toLocaleString('vi-VN')+'đ');
+  const priceInfo=formatPlacePriceFull(p);
+  const hoursInfo=getPlaceHoursBadge(p);
+  const safeMenuUrl=isSafeHttpsUrl(p.menuUrl)?p.menuUrl.trim():null;
+  const safePhotosUrl=isSafeHttpsUrl(p.googlePhotosUrl)?p.googlePhotosUrl.trim():null;
   return <Page title="Chi nhánh" action={<button onClick={save} aria-label="Lưu"><BookmarkSimple size={18} weight={saved[p.id]?'fill':'regular'} color={saved[p.id]?'#F25433':'#575550'}/>{saved[p.id]==='liked'?'Thích':saved[p.id]?'Đã lưu':'Lưu'}</button>}>
     <div className="bento">
       <div className="lead">
@@ -60,13 +64,13 @@ export default function Branch(){
       <aside className="panel details">
         <h2>Thông tin chi nhánh</h2>
         <div><MapPin/><span>{p.address}</span><button title="Sao chép địa chỉ" aria-label="Sao chép địa chỉ" onClick={async()=>{try{await navigator.clipboard.writeText(p.address);setMsg('Đã sao chép địa chỉ')}catch{setMsg('Không sao chép được')}}}><Copy size={18}/></button></div>
-        {p.openingHoursText&&<div><Clock/>{p.openingHoursText}{p.isOpenNow===true&&<strong>Đang mở</strong>}</div>}
-        <div><Tag/>{prices.length?prices.join(' – ')+(p.priceUnit?' / '+unit[p.priceUnit]:''):'Chưa rõ giá'}</div>
-        <small>Kiểm tra lần cuối {p.verifiedAt} · Giá trong clip có thể đã thay đổi.</small>
+        <div><Clock/><span style={{color:hoursInfo.tone==='open'?'#17703A':hoursInfo.tone==='closed'?'#A15C07':'#7C7973',fontWeight:hoursInfo.tone==='unknown'?400:600}}>{hoursInfo.detailLabel}</span></div>
+        <div><Tag/><span style={{color:priceInfo.known?'#161615':'#7C7973',fontWeight:priceInfo.known?600:400}}>{priceInfo.text}</span></div>
+        <small>{getPriceSourceNote(p)}</small>
         <div className="row" style={{marginTop:0}}>
-          {p.menuUrl&&<a className="outline" target="_blank" rel="noopener noreferrer" href={p.menuUrl}>Xem menu ↗</a>}
-          <a className="outline" target="_blank" rel="noopener noreferrer" href={p.googlePhotosUrl||mapsUrl}>
-            {p.googlePhotosUrl?'Ảnh Google Maps ↗':'Mở Google Maps ↗'}
+          {safeMenuUrl&&<a className="outline" target="_blank" rel="noopener noreferrer" href={safeMenuUrl}>Xem thực đơn ↗</a>}
+          <a className="outline" target="_blank" rel="noopener noreferrer" href={safePhotosUrl||mapsUrl}>
+            {safePhotosUrl?'Ảnh & menu Maps ↗':'Ảnh trên Maps ↗'}
           </a>
         </div>
         <h3>Tiện ích</h3>

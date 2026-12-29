@@ -28,6 +28,7 @@ import {
   type SaveKind,
 } from '../src/data/mockData';
 import { VIETNAM_REGIONS } from '../src/data/vietnamProvinces';
+import { describeUnverifiedReason, partitionPlacesByCondition } from '../src/lib/placeFilter';
 import { formatPlacePriceCompact, getPlaceHoursBadge, getPlaceMenuAction } from '../src/lib/placeMeta';
 import {
   buildShareSummary,
@@ -104,6 +105,8 @@ export default function HomeScreen() {
   const [priceFilter, setPriceFilter] = useState<PriceFilter>('all');
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [onlyAc, setOnlyAc] = useState(false);
+  const [showUnverified, setShowUnverified] = useState(false);
+  const [unverifiedLimit, setUnverifiedLimit] = useState(20);
   const [openDropdown, setOpenDropdown] = useState<'area' | 'price' | 'city' | null>(null);
   const [activeRegion, setActiveRegion] = useState(VIETNAM_REGIONS[1]);
   const [cityQuery, setCityQuery] = useState('');
@@ -267,8 +270,13 @@ export default function HomeScreen() {
     const ids=Object.keys(saved);
     api('/places/resolve',{ids}).then(rows=>setUnavailable(rows.filter((r:{place:Place|null})=>!r.place).length)).catch(()=>setUnavailable(-1));
   },[showingSaved,saved]);
-  const filteredPlaces = useMemo(() => {
-    const list = places.filter((p) => {
+  useEffect(() => {
+    setShowUnverified(false);
+    setUnverifiedLimit(20);
+  }, [priceFilter, onlyOpen, onlyAc, area, query, activeReviewerSlug, activeCollectionId, showingSaved]);
+
+  const { filteredPlaces, unverifiedPlaces } = useMemo(() => {
+    const base = places.filter((p) => {
       if (showingSaved && !saved[p.id]) return false;
       if ((activeReviewerSlug && !activeReviewer) || (activeCollectionId && !activeCollection)) return false;
       if (activeCollection) {
@@ -280,19 +288,18 @@ export default function HomeScreen() {
         return false;
       }
       if (area !== 'all' && p.area !== area) return false;
-      if (onlyOpen && p.isOpenNow !== true) return false;
-      if (onlyAc && p.amenities.airConditioning !== 'yes') return false;
-      if (priceFilter === 'under60' && (p.priceMinVnd === null || p.priceMinVnd > 60000)) return false;
-      if (priceFilter === 'under100' && (p.priceMinVnd === null || p.priceMinVnd > 100000)) return false;
       if (!parsedSearch.foodQuery) return true;
       return matchesPlaceQuery(p, parsedSearch.foodQuery);
     });
-    if (!effectiveAnchor) return list;
-    return [...list].sort(
-      (a, b) =>
-        haversineMeters(effectiveAnchor.lat, effectiveAnchor.lng, a.lat, a.lng) -
-        haversineMeters(effectiveAnchor.lat, effectiveAnchor.lng, b.lat, b.lng),
-    );
+    const { matched, unverified } = partitionPlacesByCondition(base, { priceFilter, onlyOpen, onlyAc });
+    if (!effectiveAnchor) return { filteredPlaces: matched, unverifiedPlaces: unverified };
+    const byDist = (a: Place, b: Place) =>
+      haversineMeters(effectiveAnchor.lat, effectiveAnchor.lng, a.lat, a.lng) -
+      haversineMeters(effectiveAnchor.lat, effectiveAnchor.lng, b.lat, b.lng);
+    return {
+      filteredPlaces: [...matched].sort(byDist),
+      unverifiedPlaces: [...unverified].sort((a, b) => byDist(a.place, b.place)),
+    };
   }, [places, parsedSearch, effectiveAnchor, area, onlyOpen, onlyAc, priceFilter, showingSaved, saved, activeReviewer, activeCollection, activeReviewerSlug, activeCollectionId]);
 
   const activePlace = filteredPlaces.find((p) => p.id === selectedId) ?? null;
@@ -642,6 +649,68 @@ export default function HomeScreen() {
               );
             })
           )}
+          {unverifiedPlaces.length > 0 && (
+            <div style={webUnverifiedBoxStyle}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="rmap-num" style={{ fontSize: 13, fontWeight: 600, color: theme.textPrimary, lineHeight: 1.35 }}>
+                    Đã tách riêng {unverifiedPlaces.length} quán {describeUnverifiedReason(unverifiedPlaces)}
+                  </div>
+                  <div style={{ fontSize: 12, color: theme.textSecondary, marginTop: 2 }}>
+                    Chưa tính vào kết quả đạt điều kiện lọc.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowUnverified((v) => !v)}
+                  style={webUnverifiedToggleStyle}
+                >
+                  {showUnverified ? 'Thu gọn' : 'Xem danh sách'}
+                  {showUnverified ? <CaretDown size={12} weight="bold" /> : <CaretRight size={12} weight="bold" />}
+                </button>
+              </div>
+              {showUnverified && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
+                  {unverifiedPlaces.slice(0, unverifiedLimit).map(({ place, missing }) => {
+                    const dist = distanceFromAnchor(place);
+                    const menuAction = getPlaceMenuAction(place);
+                    return (
+                      <div
+                        key={place.id}
+                        onClick={() => visitPlace(place)}
+                        style={webUnverifiedRowStyle}
+                      >
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 600, color: theme.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {place.name}
+                          </div>
+                          <div className="rmap-num" style={{ fontSize: 12, color: theme.textMuted, marginTop: 2 }}>
+                            {place.shortStreet}{dist != null ? ` · ${formatDistance(dist)}` : ''} · {missing.join(', ')}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); openSafeHttpsUrl(menuAction.url); }}
+                          style={{ ...webInlineActionStyle, flexShrink: 0, color: theme.textPrimary }}
+                        >
+                          Maps <ArrowSquareOut size={11} weight="bold" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                  {unverifiedPlaces.length > unverifiedLimit && (
+                    <button
+                      type="button"
+                      onClick={() => setUnverifiedLimit((n) => n + 30)}
+                      style={{ ...webUnverifiedToggleStyle, alignSelf: 'center', marginTop: 4 }}
+                    >
+                      Xem thêm ({unverifiedPlaces.length - unverifiedLimit} quán)
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </View>
@@ -938,6 +1007,22 @@ const webCityInputStyle: React.CSSProperties = {
 const webInlineActionStyle: React.CSSProperties = {
   border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'inline-flex',
   alignItems: 'center', gap: 3, fontSize: 12, fontWeight: 500, color: theme.textSecondary, fontFamily: "'Be Vietnam Pro', system-ui, sans-serif",
+};
+
+const webUnverifiedBoxStyle: React.CSSProperties = {
+  marginTop: 10, padding: 8, borderRadius: 16, background: theme.surfaceMuted,
+  fontFamily: "'Be Vietnam Pro', system-ui, sans-serif",
+};
+
+const webUnverifiedToggleStyle: React.CSSProperties = {
+  border: 'none', background: theme.surface, color: theme.textPrimary, borderRadius: 999,
+  padding: '6px 10px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4,
+  fontSize: 12, fontWeight: 600, flexShrink: 0, fontFamily: "'Be Vietnam Pro', system-ui, sans-serif",
+};
+
+const webUnverifiedRowStyle: React.CSSProperties = {
+  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+  padding: '8px 10px', borderRadius: 8, background: theme.surface, cursor: 'pointer',
 };
 
 const styles = StyleSheet.create({

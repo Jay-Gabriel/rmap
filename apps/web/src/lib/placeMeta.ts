@@ -41,12 +41,12 @@ export function formatPlacePriceCompact(
   if (place.priceMinVnd == null || !Number.isFinite(place.priceMinVnd) || place.priceMinVnd <= 0) {
     return { text: 'Chưa rõ giá', known: false };
   }
-  const minK = Math.round(place.priceMinVnd / 1000);
-  const maxRaw = place.priceMaxVnd != null && Number.isFinite(place.priceMaxVnd) && place.priceMaxVnd > 0
-    ? Math.max(place.priceMinVnd, place.priceMaxVnd)
-    : place.priceMinVnd;
-  const maxK = Math.round(maxRaw / 1000);
-  const range = minK === maxK ? `${minK}k` : `${minK}–${maxK}k`;
+  const minVal = Math.round(place.priceMinVnd);
+  const maxVal = place.priceMaxVnd != null && Number.isFinite(place.priceMaxVnd) && place.priceMaxVnd > 0
+    ? Math.max(minVal, Math.round(place.priceMaxVnd))
+    : minVal;
+  const fmt = (v: number) => (v < 1000 ? `${v}đ` : `${Math.round(v / 1000)}k`);
+  const range = fmt(minVal) === fmt(maxVal) ? fmt(minVal) : `${fmt(minVal).replace(/k$/, '')}–${fmt(maxVal)}`;
   const unitLabel = getPriceUnitLabel(place.priceUnit);
   return { text: unitLabel ? `${range} / ${unitLabel}` : range, known: true };
 }
@@ -73,9 +73,10 @@ export function getPlaceHoursBadge(
 ): PlaceHoursBadge {
   const text = place.openingHoursText?.trim() || null;
   if (place.isOpenNow === true) {
+    const isOpenLabel = text === 'Đang mở' || text === 'Đang mở cửa';
     return {
       shortLabel: 'Đang mở',
-      detailLabel: text ? `Đang mở · ${text}` : 'Đang mở',
+      detailLabel: !text || isOpenLabel ? 'Đang mở' : `Đang mở · ${text}`,
       tone: 'open',
     };
   }

@@ -26,6 +26,14 @@ async function run() {
     { text: 'Chưa rõ giá', known: false },
   );
   assert.deepEqual(
+    mod.formatPlacePriceCompact({ priceMinVnd: 400, priceMaxVnd: 400, priceUnit: 'dish' }),
+    { text: '400đ / món', known: true },
+  );
+  assert.deepEqual(
+    mod.getPlaceHoursBadge({ openingHoursText: 'Đang mở', isOpenNow: true }),
+    { shortLabel: 'Đang mở', detailLabel: 'Đang mở', tone: 'open' },
+  );
+  assert.deepEqual(
     mod.formatPlacePriceFull({ priceMinVnd: 43000, priceMaxVnd: 43000, priceUnit: 'dish' }),
     { text: '43.000đ / món', known: true },
   );

@@ -2,7 +2,8 @@ import {router,useLocalSearchParams} from 'expo-router';
 import {useState} from 'react';
 import {Baby,BookmarkSimple,Car,Clock,Copy,MapPin,MapTrifold,NavigationArrow,PawPrint,Tag,Wind} from '@phosphor-icons/react';
 import {api,useRMapStore} from '../../src/lib/rmapStore';
-import {formatPlacePriceFull,getPlaceHoursBadge,getPlaceMenuAction,getPriceSourceNote} from '../../src/lib/placeMeta';
+import {formatPlacePriceFull,getPlaceHoursBadge,getPriceSourceNote} from '../../src/lib/placeMeta';
+import {isSafeHttpsUrl} from '../../src/lib/safeUrl';
 import {loadSavedPlaces,persistSavedPlaces} from '../../src/lib/savedPlaces';
 import {DitherAvatar} from '../../src/components/DitherAvatar';
 import {Clip,Notice,Page,PlaceArt} from '../../src/components/Profile';
@@ -37,7 +38,8 @@ export default function Branch(){
   const mapsUrl='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.mapsQuery);
   const priceInfo=formatPlacePriceFull(p);
   const hoursInfo=getPlaceHoursBadge(p);
-  const menuAction=getPlaceMenuAction(p);
+  const safeMenuUrl=isSafeHttpsUrl(p.menuUrl)?p.menuUrl.trim():null;
+  const safePhotosUrl=isSafeHttpsUrl(p.googlePhotosUrl)?p.googlePhotosUrl.trim():null;
   return <Page title="Chi nhánh" action={<button onClick={save} aria-label="Lưu"><BookmarkSimple size={18} weight={saved[p.id]?'fill':'regular'} color={saved[p.id]?'#F25433':'#575550'}/>{saved[p.id]==='liked'?'Thích':saved[p.id]?'Đã lưu':'Lưu'}</button>}>
     <div className="bento">
       <div className="lead">
@@ -66,9 +68,9 @@ export default function Branch(){
         <div><Tag/><span style={{color:priceInfo.known?'#161615':'#7C7973',fontWeight:priceInfo.known?600:400}}>{priceInfo.text}</span></div>
         <small>{getPriceSourceNote(p)}</small>
         <div className="row" style={{marginTop:0}}>
-          {p.menuUrl&&<a className="outline" target="_blank" rel="noopener noreferrer" href={p.menuUrl}>Xem thực đơn ↗</a>}
-          <a className="outline" target="_blank" rel="noopener noreferrer" href={p.googlePhotosUrl||menuAction.url}>
-            {p.googlePhotosUrl?'Ảnh & menu Maps ↗':'Ảnh trên Maps ↗'}
+          {safeMenuUrl&&<a className="outline" target="_blank" rel="noopener noreferrer" href={safeMenuUrl}>Xem thực đơn ↗</a>}
+          <a className="outline" target="_blank" rel="noopener noreferrer" href={safePhotosUrl||mapsUrl}>
+            {safePhotosUrl?'Ảnh & menu Maps ↗':'Ảnh trên Maps ↗'}
           </a>
         </div>
         <h3>Tiện ích</h3>

@@ -18,8 +18,8 @@
     "scope": "brand",
     "checked": "2026-12-30",
     "menu": "https://changkangkung.com/danh-muc-san-pham/mon-an/",
-    "contact": "https://newpearl.com.vn/chi-nhanh-nha-hang",
-    "note": "Địa chỉ nguồn ghi 385 Phan Huy Ích. Cần đối chiếu chi nhánh.",
+    "contact": "https://changkangkung.com/chi-nhanh?khu_vuc=phuong-an-hoi-tay",
+    "note": "Địa chỉ nguồn ghi 385 Phan Huy Ích. Giờ tại địa chỉ nguồn 10:30–22:00, nhận món cuối 21:00. Cần đối chiếu chi nhánh.",
     "itemsVnd": {"Ba rọi bò hấp nấm kim châm": 138000, "Bánh bao kim sa": 69000, "Bánh bao nấm gà phô mai": 85000}
   },
   "6e4f3b33-839a-51eb-ae8d-889b4ffafc62": {
@@ -31,6 +31,32 @@
     "itemsVnd": {
       "Phin Sữa Đá": 29000, "Bạc Xỉu Đá": 29000, "Phin Đen Đá": 29000,
       "Cappuccino Đá": 55000, "Americano Đá": 45000, "Phindi Hạnh Nhân": 45000
+    }
+  },
+  "c9621d3e-f03c-5669-aec9-9863934f61f4": {
+    "street": "114/190A Tô Ngọc Vân",
+    "scope": "branch",
+    "checked": "2026-12-30",
+    "menu": "https://thongsaigon.vn/thong-cafe/menu",
+    "contact": "https://thongsaigon.vn/",
+    "hoursNote": "Thông Sài Gòn 07:00–22:30 hằng ngày. Nhà hàng Panorama có giờ riêng.",
+    "note": "Vé từ 1 m là 100.000 đồng gồm một ly tự chọn. Giá món riêng dưới đây không phải tổng chi phí vào cửa.",
+    "itemsVnd": {
+      "Trà vải hibiscus L": 78000, "Trà thái chanh mật ong L": 78000,
+      "Trà đào cam sả L": 78000, "Trà ổi hồng L": 78000, "Trà lê hoa cúc L": 78000,
+      "Matcha latte M": 78000, "Cloudy matcha coco M": 78000
+    }
+  },
+  "70fb00ca-0298-54b2-94eb-38f9fb85ca5c": {
+    "street": "73 Đ. Lê Đức Thọ",
+    "scope": "online",
+    "checked": "2026-12-30",
+    "menu": "https://schooltea.net/menu/",
+    "contact": "https://schooltea.net/",
+    "note": "Giá online ShopeeFood khác giá tại quầy.",
+    "itemsVnd": {
+      "Trà sữa truyền thống L": 39000, "Trà sữa thái xanh L": 39000,
+      "Trà sữa Olong L": 39000, "Sữa tươi trân châu đường đen L": 39000
     }
   }
 }

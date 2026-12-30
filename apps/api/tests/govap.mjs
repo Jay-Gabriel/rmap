@@ -57,8 +57,8 @@ test('real CLI on isolated PostGIS, rollback and replay',async()=>{
     assert.equal(await count('video_cards',"status='draft' and not verified_by_author"),183);
     assert.equal(await count('reviewers',"status='draft' and not verified"),63);
     assert.equal(await count('govap_draft_sources','catalog_price is not null'),11);
-    assert.equal(await count('govap_draft_sources','reference is not null'),3);
-    assert.equal(await count('govap_draft_sources',"reference->>'scope'='branch' and reference ? 'hoursNote'"),1);
+    assert.equal(await count('govap_draft_sources','reference is not null'),5);
+    assert.equal(await count('govap_draft_sources',"reference->>'scope'='branch' and reference ? 'hoursNote'"),2);
     await db.query("update places set name='edited' where id=(select id from places limit 1)");
     assert.match(run(),/retained/);
     assert.equal(await count('places',"name='edited'"),1);

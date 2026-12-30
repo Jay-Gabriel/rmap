@@ -1,0 +1,36 @@
+{
+  "63ca2b3b-8ded-5233-8d5b-99d5055d8906": {
+    "street": "538 Đ. Lê Văn Thọ",
+    "scope": "branch",
+    "checked": "2026-12-30",
+    "menu": "https://amthuctrevang.com.vn/",
+    "contact": "https://amthuctrevang.com.vn/lien-he.html",
+    "hoursNote": "Giờ làm việc 08:00–23:00 hằng ngày. Chưa rõ giờ nhận món cuối.",
+    "itemsVnd": {
+      "Bao tử hầm tiêu": 179000, "Cải mầm cá ngừ": 119000, "Sà lách bò trứng": 149000,
+      "Sà lách cá ngừ": 129000, "Sà lách cá mòi": 129000, "Hào đút lò (con)": 35000,
+      "Hào nướng mỡ hành (con)": 29000, "Ốc bươu nướng mắm tiêu": 159000,
+      "Sò huyết cháy tỏi": 139000, "Má heo quay da giòn": 219000
+    }
+  },
+  "0efe33ee-619a-5b2d-b01b-dea3c89c3981": {
+    "street": "Tầng 3, 385 Trường Chinh",
+    "scope": "brand",
+    "checked": "2026-12-30",
+    "menu": "https://changkangkung.com/danh-muc-san-pham/mon-an/",
+    "contact": "https://newpearl.com.vn/chi-nhanh-nha-hang",
+    "note": "Địa chỉ nguồn ghi 385 Phan Huy Ích. Cần đối chiếu chi nhánh.",
+    "itemsVnd": {"Ba rọi bò hấp nấm kim châm": 138000, "Bánh bao kim sa": 69000, "Bánh bao nấm gà phô mai": 85000}
+  },
+  "6e4f3b33-839a-51eb-ae8d-889b4ffafc62": {
+    "street": "631 Đ. Lê Đức Thọ",
+    "scope": "online",
+    "checked": "2026-12-30",
+    "menu": "https://order.highlandscoffee.com.vn/coffee-phindi",
+    "note": "Cần kiểm tra cỡ ly và giá tại quán.",
+    "itemsVnd": {
+      "Phin Sữa Đá": 29000, "Bạc Xỉu Đá": 29000, "Phin Đen Đá": 29000,
+      "Cappuccino Đá": 55000, "Americano Đá": 45000, "Phindi Hạnh Nhân": 45000
+    }
+  }
+}

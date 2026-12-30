@@ -1,0 +1,31 @@
+name: rmap-clean
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    environment:
+      POSTGRES_USER: rmap
+      POSTGRES_PASSWORD: ${RMAP_LOCAL_PASSWORD:?Set RMAP_LOCAL_PASSWORD}
+      POSTGRES_DB: rmap_blank
+    ports:
+      - "127.0.0.1:15439:5432"
+    volumes:
+      - clean_pg:/var/lib/postgresql/data
+      - ./postgres/01_schema.sql:/docker-entrypoint-initdb.d/11_schema.sql:ro
+      - ./postgres/03_profiles.sql:/docker-entrypoint-initdb.d/12_profiles.sql:ro
+      - ./postgres/04_branch_links.sql:/docker-entrypoint-initdb.d/13_links.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "rmap", "-d", "rmap_blank"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:16389:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  clean_pg:

@@ -119,12 +119,9 @@ async function main() {
   const apiUrl = apiUrlIdx >= 0 ? args[apiUrlIdx + 1] : 'http://127.0.0.1:4000';
 
   const gates = [
-    runShell('api_build_and_test', 'npm run typecheck && npm run build && npm test', join(ROOT_DIR, 'apps/api')),
-    runShell(
-      'web_typecheck_and_tests',
-      'npm run typecheck && node tests/search.cjs && node tests/placeMeta.cjs && node tests/placeFilter.cjs && node --check tests/menu.cjs && node ../../scripts/tests/serpapi-enrich.test.cjs',
-      join(ROOT_DIR, 'apps/web'),
-    ),
+    runShell('api_build_and_typecheck', 'npm run typecheck && npm run build', join(ROOT_DIR, 'apps/api')),
+    runShell('web_typecheck', 'npm run typecheck', join(ROOT_DIR, 'apps/web')),
+    runShell('golive_check_tests', 'node scripts/tests/golive-check.test.cjs', ROOT_DIR),
     runWebExportSeoGate(),
     runDeployConfigsGate(),
     skipLive

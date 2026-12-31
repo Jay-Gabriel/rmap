@@ -8,7 +8,9 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-rmap}
     volumes:
       - rmap_pg_prod:/var/lib/postgresql/data
-      - ./postgres:/docker-entrypoint-initdb.d:ro
+      - ./postgres/01_schema.sql:/docker-entrypoint-initdb.d/11_schema.sql:ro
+      - ./postgres/03_profiles.sql:/docker-entrypoint-initdb.d/12_profiles.sql:ro
+      - ./postgres/04_branch_links.sql:/docker-entrypoint-initdb.d/13_links.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-rmap} -d ${POSTGRES_DB:-rmap}"]
       interval: 10s

@@ -70,6 +70,23 @@ export function Editor({edit,places,choices,finish}:{edit:Edit;places:Place[];ch
   const [error,setError]=useState('');
   const [id]=useState(()=>crypto.randomUUID());
   const [query,search]=useState('');
+  const [aiBusy,setAiBusy]=useState(false);
+  const [aiReasons,setAiReasons]=useState<string[]>([]);
+  const [tagsKey,setTagsKey]=useState(0);
+  async function suggestWithAi(){
+    if(!body.brand_name||!body.address||!body.category){setError('Điền tên thương hiệu, địa chỉ và loại hình trước khi gọi AI.');return;}
+    setAiBusy(true);setError('');
+    try{
+      const notes=places.find(p=>p.id===edit.target)?.videoCards.map(v=>v.note).filter((n): n is string=>Boolean(n)).slice(0,15)??[];
+      const res=await api('/manage/ai-suggest',{
+        brand_name:body.brand_name,branch_label:body.branch_label??'',category:body.category,
+        address:body.address,notes,price_min_vnd:body.price_min_vnd??null,price_max_vnd:body.price_max_vnd??null,
+      },undefined,45000);
+      setBody(b=>({...b,summary_text:res.summary_text,purpose_tags:res.purpose_tags,amenities_json:res.amenities_json}));
+      setTagsKey(k=>k+1);
+      setAiReasons(res.reasons??[]);
+    }catch(e){setError((e as Error).message||'Không gọi được AI gợi ý.');}finally{setAiBusy(false);}
+  }
   const reviewed=places.filter(p=>p.videoCards.some(v=>v.reviewer_id===edit.scope));
   const update=(key:string,value:unknown)=>setBody(b=>({...b,[key]:value}));
   const field=(k:string,type='text')=><label key={k}>{labels[k]}<input type={type} value={body[k]??''} step={type==='number'?'any':undefined} maxLength={k==='menu_url'||k==='google_photos_url'?2048:1200}
@@ -110,8 +127,14 @@ export function Editor({edit,places,choices,finish}:{edit:Edit;places:Place[];ch
         {field('price_min_vnd','number')}{field('price_max_vnd','number')}{select('price_unit',{dish:'Món',drink:'Đồ uống',person:'Người'})}</div>
       <div className="grid">{field('menu_url','url')}{field('google_photos_url','url')}</div>
       <small>Dùng link HTTPS của đúng chi nhánh. Mở thử ảnh Google Maps trước khi gửi.</small>
+      <div className="row" style={{alignItems:'center',gap:10}}>
+        <button type="button" className="outline" disabled={busy||aiBusy} onClick={suggestWithAi}>
+          {aiBusy?'Đang tạo gợi ý AI…':'AI gợi ý tóm tắt & nhãn'}
+        </button>
+      </div>
+      {aiReasons.length>0 && <div className="box pad"><small>Lý do gợi ý (kiểm tra trước khi gửi duyệt): {aiReasons.join(' · ')}</small></div>}
       {field('summary_text')}{field('shopeefood_url','url')}
-      <label>Mục đích, cách nhau bằng dấu phẩy<input defaultValue={body.purpose_tags?.join(', ')} onChange={e=>update('purpose_tags',e.target.value.split(',').map(v=>v.trim()).filter(Boolean))}/></label>
+      <label>Mục đích, cách nhau bằng dấu phẩy<input key={tagsKey} defaultValue={body.purpose_tags?.join(', ')} onChange={e=>update('purpose_tags',e.target.value.split(',').map(v=>v.trim()).filter(Boolean))}/></label>
       <h3>Tiện ích</h3><div className="grid">{Object.entries({car_parking:'Bãi ô tô',air_conditioning:'Điều hòa',kids_play_area:'Khu trẻ em',pet_friendly:'Thú cưng'}).map(([k,name])=>
         <label key={k}>{name}<select value={body.amenities_json?.[k]??'unknown'} onChange={e=>update('amenities_json',{...body.amenities_json,[k]:e.target.value})}>
           <option value="unknown">Chưa rõ</option><option value="yes">Có</option><option value="no">Không</option></select></label>)}</div>

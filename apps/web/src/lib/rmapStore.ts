@@ -6,12 +6,12 @@ export const BASE=typeof window!=='undefined'&&(window.location.pathname==='/rma
 export const publicAsset=(path?:string)=>path&&path.startsWith('/')&&BASE&&!path.startsWith(BASE+'/')?BASE+path:(path||'');
 export const API=process.env.EXPO_PUBLIC_OP1_PREVIEW === "1" ? BASE+"/v1" : process.env.EXPO_PUBLIC_API_URL || (__DEV__?'http://localhost:4000/v1':BASE+'/v1');
 export const media=(id?:string|null)=>id?API+'/media/'+id:'';
-export async function api(path:string,body?:unknown,file?:File) {
+export async function api(path:string,body?:unknown,file?:File,timeoutMs=20000) {
   const headers:Record<string,string>={};
   if(body || file) headers['Content-Type']=file?.type||'application/json';
   if(path==='/media') headers['X-Image-Rights']='confirmed';
   const response=await fetch(API+path,{credentials:'include',headers,method:body||file?'POST':'GET',
-    body:file??JSON.stringify(body),signal:AbortSignal.timeout(20000)});
+    body:file??JSON.stringify(body),signal:AbortSignal.timeout(timeoutMs)});
   const result=await response.json().catch(()=>null);
   if(!response.ok) throw Object.assign(new Error(result?.error || (response.status===413?'Ảnh quá 5 MB':'Không thể kết nối dịch vụ')),{status:response.status});
   if(!body && !file && !result) throw new Error('API chưa sẵn sàng');

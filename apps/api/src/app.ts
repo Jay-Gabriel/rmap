@@ -12,7 +12,12 @@ import { checkPostgresHealth } from './db/postgres.js';
 import { checkRedisHealth } from './db/redis.js';
 import { createRateLimiter } from './rateLimit.js';
 
-export function createApp() {
+export interface CreateAppOptions {
+  // Let an embedding host (e.g. the local SPA server) handle unmatched paths instead of 404 JSON.
+  defer404?: boolean;
+}
+
+export function createApp(options: CreateAppOptions = {}) {
   const app = express();
 
   app.disable('x-powered-by');
@@ -62,9 +67,11 @@ export function createApp() {
     if(req.method!=='GET' && !origins.includes(req.headers.origin ?? '')) return void res.sendStatus(403);
     next();
   },auth,revisions,media,aiSuggest,events);
-  app.use((_req, res) => {
-    res.status(404).json({ error: 'Không tìm thấy đường dẫn' });
-  });
+  if (!options.defer404) {
+    app.use((_req, res) => {
+      res.status(404).json({ error: 'Không tìm thấy đường dẫn' });
+    });
+  }
   const errors: express.ErrorRequestHandler=(err,_req,res,_next)=>{
     if(err instanceof ZodError) return void res.status(400).json({error:'Kiểm tra lại '+err.issues[0].path.join('.')});
     const status=err.code==='23505'?409:err.status??500;

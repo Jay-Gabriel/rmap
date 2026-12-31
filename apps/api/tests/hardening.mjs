@@ -1,6 +1,7 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import express from 'express';
 import { parseCorsOrigins, parseTrustProxy, validateProductionEnv } from '../dist/config/env.js';
 import { createRateLimiter } from '../dist/rateLimit.js';
 import { createCatalogCache } from '../dist/catalog.js';
@@ -171,4 +172,22 @@ test('createApp returns hardened 404 JSON and rate-limits /v1/events spam', asyn
     lastStatus = ev.status;
   }
   assert.equal(lastStatus, 429);
+});
+
+test('createApp({ defer404: true }) lets an embedding host serve unmatched routes', async (t) => {
+  const app = express();
+  app.use(createApp({ defer404: true }));
+  app.use((_req, res) => res.status(200).json({ servedBy: 'host' }));
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  const res = await fetch(`${base}/khong-ton-tai`);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { servedBy: 'host' });
+  assert.equal(res.headers.get('x-frame-options'), 'DENY');
+
+  const apiMissing = await fetch(`${base}/v1/khong-ton-tai`);
+  assert.equal(apiMissing.status, 200);
 });

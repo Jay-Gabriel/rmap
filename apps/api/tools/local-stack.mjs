@@ -35,7 +35,7 @@ app.use((req, res, next) => {
   if (req.headers.host !== host + ':' + port) return res.sendStatus(403);
   next();
 });
-app.use(createApp());
+app.use(createApp({ defer404: true }));
 app.use('/v1', (_, res) => res.status(404).json({error:'Unknown API route'}));
 app.use(express.static(root));
 app.get('/{*path}', (req, res) => {

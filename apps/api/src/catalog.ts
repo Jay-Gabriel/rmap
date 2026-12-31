@@ -3,7 +3,11 @@ import {legacyLinks} from './legacy.js';
 import {Router} from 'express';
 import {z} from 'zod';
 import {pgPool} from './db/postgres.js';
+import {redisClient} from './db/redis.js';
 import {check,legacy,transaction,uuid} from './common.js';
+
+const CATALOG_CACHE_KEY = 'rmap:catalog:v1';
+const CATALOG_CACHE_TTL_SEC = 20;
 
 const days=['sun','mon','tue','wed','thu','fri','sat'];
 function hours(schedule:any, status:string) {
@@ -21,7 +25,7 @@ function hours(schedule:any, status:string) {
   };
 }
 
-export function catalog(){
+function loadCatalog(){
   return transaction(async db=>{
     await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const authors=(await db.query(`select id,slug,name,tiktok_handle as handle,area as city,bio,avatar,cover,verified,featured
@@ -64,6 +68,48 @@ export function catalog(){
     return {places,reviewers};
   });
 }
+
+type CatalogCacheClient = Pick<typeof redisClient, 'status' | 'get' | 'setex' | 'del'>;
+
+export function createCatalogCache<T>(
+  loader: () => Promise<T>,
+  cache: CatalogCacheClient = redisClient,
+  ttlSec = CATALOG_CACHE_TTL_SEC,
+) {
+  return {
+    async get(): Promise<T> {
+      if (cache.status === 'ready') {
+        try {
+          const cached = await cache.get(CATALOG_CACHE_KEY);
+          if (cached) return JSON.parse(cached) as T;
+        } catch {
+          // fail-open to Postgres
+        }
+      }
+      const data = await loader();
+      if (cache.status === 'ready') {
+        try {
+          await cache.setex(CATALOG_CACHE_KEY, ttlSec, JSON.stringify(data));
+        } catch {
+          // fail-open
+        }
+      }
+      return data;
+    },
+    async invalidate(): Promise<void> {
+      if (cache.status !== 'ready') return;
+      try {
+        await cache.del(CATALOG_CACHE_KEY);
+      } catch {
+        // fail-open
+      }
+    },
+  };
+}
+
+const catalogCache = createCatalogCache(loadCatalog);
+export const catalog = () => catalogCache.get();
+export const invalidateCatalogCache = () => catalogCache.invalidate();
 
 export const publicApi=Router();
 publicApi.get('/catalog',async (_,res)=>{res.json(await catalog())});

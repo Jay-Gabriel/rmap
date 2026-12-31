@@ -44,7 +44,8 @@ export function initTelemetry(opts?: TelemetryOptions): TelemetryHandle {
   const serviceName = opts?.serviceName || process.env.OTEL_SERVICE_NAME || 'rmap-api';
   const sdk = new NodeSDK({
     serviceName,
-    traceExporter: new OTLPTraceExporter({ url: endpoint }),
+    traceExporter: new OTLPTraceExporter({ url: endpoint, timeoutMillis: 3_000 }),
+    metricReaders: [],
     instrumentations: [
       new HttpInstrumentation(),
       new ExpressInstrumentation(),

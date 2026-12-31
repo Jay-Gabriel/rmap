@@ -1,10 +1,12 @@
-import { createApp } from './app.js';
-import { env } from './config/env.js';
-import { pgPool } from './db/postgres.js';
-import { redisClient } from './db/redis.js';
 import { initTelemetry } from './telemetry.js';
 
 const telemetry = initTelemetry();
+const [{ createApp }, { env }, { pgPool }, { redisClient }] = await Promise.all([
+  import('./app.js'),
+  import('./config/env.js'),
+  import('./db/postgres.js'),
+  import('./db/redis.js'),
+]);
 const app = createApp();
 
 const server = app.listen(env.port, () => {

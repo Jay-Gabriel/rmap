@@ -109,3 +109,51 @@ test('POST /v1/manage/ai-suggest handles auth, origin, bad input, Ollama offline
   assert.equal(offline.status, 503);
   assert.doesNotMatch(await offline.text(), /127\.0\.0\.1/);
 });
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {runGovapAiBatch} from '../tools/ai-suggest-govap.mjs';
+
+test('ai-suggest-govap generates drafts with limit, isolates errors and resumes idempotently', async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rmap-ai-batch-'));
+  t.after(() => fs.rmSync(tmp, {recursive: true, force: true}));
+  const catFile = path.join(tmp, 'catalog.json');
+  const outFile = path.join(tmp, 'drafts.json');
+  fs.writeFileSync(catFile, JSON.stringify({
+    places: [
+      {id: '11111111-1111-4111-8111-111111111111', brandName: 'Quán A', branchLabel: 'Gò Vấp', category: 'cafe', area: 'Gò Vấp', address: '10 Quang Trung, Gò Vấp', videoCards: [{note: 'Máy lạnh mát, ngồi học tốt'}]},
+      {id: '22222222-2222-4222-8222-222222222222', brandName: 'Quán Lỗi', branchLabel: 'Gò Vấp', category: 'restaurant', area: 'Gò Vấp', address: '20 Quang Trung, Gò Vấp', videoCards: []},
+    ],
+  }));
+  let hits = 0;
+  const srv = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', c => body += c).on('end', () => {
+      hits++;
+      if (body.includes('Quán Lỗi')) { res.writeHead(500); return res.end(); }
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({message: {content: JSON.stringify({
+        summary_text: 'Quán cà phê mát mẻ tại Quang Trung, phù hợp học tập.',
+        purpose_tags: ['hoc-lam-viec'],
+        amenities_json: {car_parking: 'unknown', air_conditioning: 'yes', kids_play_area: 'unknown', pet_friendly: 'unknown'},
+        reasons: ['Ghi chú nhắc máy lạnh mát và ngồi học tốt'],
+      })}}));
+    });
+  });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  t.after(() => srv.close());
+  const baseUrl = `http://127.0.0.1:${srv.address().port}`;
+
+  const r1 = await runGovapAiBatch({catalogPath: catFile, outPath: outFile, limit: 2, baseUrl, model: 'test'});
+  assert.equal(r1.generated, 1);
+  assert.equal(r1.errors, 1);
+  const saved = JSON.parse(fs.readFileSync(outFile, 'utf8'));
+  assert.equal(saved['11111111-1111-4111-8111-111111111111'].status, 'draft');
+  assert.ok(saved['22222222-2222-4222-8222-222222222222'].error);
+
+  const hitsBefore = hits;
+  const r2 = await runGovapAiBatch({catalogPath: catFile, outPath: outFile, limit: 1, baseUrl, model: 'test'});
+  assert.equal(r2.skipped, 1);
+  assert.equal(hits, hitsBefore);
+});

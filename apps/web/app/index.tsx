@@ -32,6 +32,7 @@ import {
 import { initialRegion, VIETNAM_REGIONS } from '../src/data/vietnamProvinces';
 import { api, useRMapStore } from '../src/lib/rmapStore';
 import { loadSavedPlaces, persistSavedPlaces } from '../src/lib/savedPlaces';
+import { trackEvent } from '../src/lib/tracking';
 import { injectRmapGlobalStyles } from '../src/styles/rmapWebCss';
 import { theme } from '../src/theme';
 
@@ -122,7 +123,19 @@ export default function HomeScreen() {
     const loaded = loadSavedPlaces();
     setSaved(loaded.data);
     setIsPersistent(loaded.persistent);
+    trackEvent('page_view', { metadata: { screen: 'home' } });
   }, []);
+
+  const filterTrackedRef = useRef(false);
+  useEffect(() => {
+    if (!filterTrackedRef.current) {
+      filterTrackedRef.current = true;
+      return;
+    }
+    trackEvent('filter_change', {
+      metadata: { area, priceFilter, onlyOpen, onlyAc, tab: navTab, hasReviewer: Boolean(activeReviewerSlug) },
+    });
+  }, [area, priceFilter, onlyOpen, onlyAc, navTab, activeReviewerSlug, activeCollectionId]);
 
   useEffect(() => {
     if(restore && restore.url===location.href){

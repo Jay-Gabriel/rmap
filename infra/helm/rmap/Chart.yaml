@@ -1,0 +1,6 @@
+apiVersion: v2
+name: rmap
+description: Local k3d/Helm chart for RMap API, Postgres (PostGIS), Redis, and Jaeger
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

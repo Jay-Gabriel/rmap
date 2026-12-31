@@ -1,9 +1,10 @@
 import { requestMapDirections } from '../../src/lib/routing';
 import {router,useLocalSearchParams} from 'expo-router';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {Baby,BookmarkSimple,Car,Clock,Copy,MapPin,MapTrifold,NavigationArrow,PawPrint,Tag,Wind} from '@phosphor-icons/react';
 import {api,useRMapStore} from '../../src/lib/rmapStore';
 import {loadSavedPlaces,persistSavedPlaces} from '../../src/lib/savedPlaces';
+import {trackEvent} from '../../src/lib/tracking';
 import {Clip,Notice,Page,PlaceArt} from '../../src/components/Profile';
 
 const icons={airConditioning:Wind,carParking:Car,kidsPlayArea:Baby,petFriendly:PawPrint};
@@ -19,6 +20,7 @@ export default function Branch(){
   const [open,setOpen]=useState(false);
   const [busy,setBusy]=useState(false);
   const [requestId,setId]=useState('');
+  useEffect(()=>{if(p?.id)trackEvent('place_view',{placeId:p.id,metadata:{area:p.area,category:p.category}});},[p?.id]);
   if(!p)return <Page title="Chi nhánh"><Notice text={error||(loading?'Đang tải…':'Chi nhánh không còn khả dụng')}/></Page>;
   const clips=[...p.videoCards].sort((a,b)=>Number(b.reviewerSlug===reviewer)-Number(a.reviewerSlug===reviewer));
   const authors=[...new Set(clips.map(v=>v.reviewerSlug))];
@@ -33,6 +35,7 @@ export default function Branch(){
     else next[p.id]=next[p.id]?'liked':'interested';
     setSaved({...next});
     setMsg(persistSavedPlaces(next)?'':'Chỉ lưu tạm trên thiết bị');
+    trackEvent('save_place',{placeId:p.id,metadata:{state:next[p.id]??'removed'}});
   }
   const mapsUrl='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.mapsQuery);
   const prices=[p.priceMinVnd,p.priceMaxVnd].filter(n=>n!=null).map(n=>n!.toLocaleString('vi-VN')+'đ');
@@ -48,10 +51,11 @@ export default function Branch(){
         <div className="address"><MapPin/><span>{p.address}</span><button title="Sao chép địa chỉ" aria-label="Sao chép địa chỉ" onClick={async()=>{try{await navigator.clipboard.writeText(p.address);setMsg('Đã sao chép địa chỉ')}catch{setMsg('Không sao chép được')}}}><Copy size={18}/></button></div>
       </div>
       <div className="row actions">{p.directionsEnabled?<button className="primary" onClick={()=>{
+        trackEvent('directions_click',{placeId:p.id});
         requestMapDirections(p.id);
         router.push('/?place='+encodeURIComponent(p.id)+'&directions=1');
       }}><NavigationArrow size={17} weight="fill"/>Chỉ đường</button>:<small>Tạm ngừng chỉ đường</small>}
-          {p.shopeefoodUrl&&<a className="outline" href={p.shopeefoodUrl} target="_blank" rel="noreferrer">ShopeeFood ↗</a>}
+          {p.shopeefoodUrl&&<a className="outline" href={p.shopeefoodUrl} target="_blank" rel="noreferrer" onClick={()=>trackEvent('external_link_click',{placeId:p.id,metadata:{target:'shopeefood'}})}>ShopeeFood ↗</a>}
           <button className="outline" onClick={()=>router.push('/?'+map)}><MapTrifold size={17}/>Xem bản đồ</button>
         </div>
     </div>
@@ -67,8 +71,8 @@ export default function Branch(){
         {p.purposeTags.length>0 && <div className="row">{p.purposeTags.map(t=><span className="chip" key={t}>{({'hoc-lam-viec':'Học/Làm việc','hen-ho':'Hẹn hò','tu-tap':'Tụ tập','chup-anh':'Chụp ảnh','gia-dinh':'Gia đình','nhau-dem':'Nhậu đêm'} as Record<string,string>)[t]??t}</span>)}</div>}
       </div>}
     <div className="row" style={{marginTop:12}}>
-      {p.menuUrl&&<a className="outline" target="_blank" rel="noopener noreferrer" href={p.menuUrl}>Xem menu ↗</a>}
-      <a className="outline" target="_blank" rel="noopener noreferrer" href={p.googlePhotosUrl||mapsUrl}>
+      {p.menuUrl&&<a className="outline" target="_blank" rel="noopener noreferrer" href={p.menuUrl} onClick={()=>trackEvent('external_link_click',{placeId:p.id,metadata:{target:'menu'}})}>Xem menu ↗</a>}
+      <a className="outline" target="_blank" rel="noopener noreferrer" href={p.googlePhotosUrl||mapsUrl} onClick={()=>trackEvent('external_link_click',{placeId:p.id,metadata:{target:'google_maps'}})}>
         {p.googlePhotosUrl?'Ảnh Google Maps ↗':'Mở Google Maps ↗'}
       </a>
     </div>
@@ -86,7 +90,8 @@ export default function Branch(){
       {open&&<form className="box pad" onSubmit={async e=>{
         e.preventDefault();if(busy)return;
         setBusy(true);
-        try{await api('/reports',{requestId,placeId:p.id,reason:new FormData(e.currentTarget).get("reason"),note:new FormData(e.currentTarget).get("note")});setOpen(false);setMsg('Đã gửi báo sai')}
+        const fd=new FormData(e.currentTarget),reason=String(fd.get("reason")??''),note=fd.get("note");
+        try{await api('/reports',{requestId,placeId:p.id,reason,note});trackEvent('report_submit',{placeId:p.id,metadata:{reason}});setOpen(false);setMsg('Đã gửi báo sai')}
         catch{setMsg('Chưa gửi được, vui lòng thử lại')}finally{setBusy(false)}
       }}>
         <label>Lý do<select name="reason">{Object.entries(reasons).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>

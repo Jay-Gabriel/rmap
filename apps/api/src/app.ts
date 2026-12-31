@@ -1,3 +1,4 @@
+import {events} from './events.js';
 import {media} from './media.js';
 import {aiSuggest} from './aiSuggest.js';
 import {revisions} from './revisions.js';
@@ -50,7 +51,7 @@ export function createApp() {
   app.use('/v1',(req,res,next)=>{
     if(req.method!=='GET' && !origins.includes(req.headers.origin ?? '')) return void res.sendStatus(403);
     next();
-  },auth,revisions,media,aiSuggest);
+  },auth,revisions,media,aiSuggest,events);
   const errors: express.ErrorRequestHandler=(err,_req,res,_next)=>{
     if(err instanceof ZodError) return void res.status(400).json({error:'Kiểm tra lại '+err.issues[0].path.join('.')});
     const status=err.code==='23505'?409:err.status??500;

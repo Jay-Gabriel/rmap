@@ -17,7 +17,9 @@ const options={httpOnly:true,secure:env.isProd,sameSite:'lax' as const,path:'/v1
 export const auth=Router();
 export const guard:RequestHandler=async(req,res,next)=>{
   res.set('Cache-Control','no-store');
-  const token=digest(cookie(req,'rmap'));
+  const raw=cookie(req,'rmap');
+  check(raw,'Cần đăng nhập bằng tài khoản được mời',401);
+  const token=digest(raw);
   const {rows:[actor]}=await pgPool.query(`select a.id,a.email,a.admin from sessions s join accounts a on a.id=s.actor
     where token=$1 and expires>now() and ($2 or coalesce(a.subject,'') not like 'demo:%')`,[token,canDemo(req)]);
   check(actor,'Cần đăng nhập bằng tài khoản được mời',401);

@@ -13,7 +13,7 @@ const keys=createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/cert
 const random=()=>randomBytes(32).toString('hex');
 const digest=(value:string)=>createHash('sha256').update(value).digest('hex');
 const cookie=(req:Request,key:string)=>req.headers.cookie?.split(/; */).find(c=>c.startsWith(key+'='))?.slice(key.length+1)??'';
-const options={httpOnly:true,secure:env.isProd,sameSite:'lax' as const,path:'/v1'};
+const options={httpOnly:true,secure:env.isProd,sameSite:env.cookieSameSite,path:'/v1'};
 export const auth=Router();
 export const guard:RequestHandler=async(req,res,next)=>{
   res.set('Cache-Control','no-store');
@@ -48,20 +48,26 @@ auth.get('/auth/google',(_,res)=>{
   }));
 });
 auth.get('/auth/callback',async(req,res)=>{
-  const state=cookie(req,'oauth');
-  res.clearCookie('oauth',options);
-  check(state && state===req.query.state && typeof req.query.code==='string','Phiên đăng nhập không hợp lệ',403);
-  check(client_id && redirect_uri && client_secret,'Chưa cấu hình Google',503);
-  const exchange=await fetch('https://oauth2.googleapis.com/token',{method:'POST',signal:AbortSignal.timeout(10000),
-    body:new URLSearchParams({client_id,client_secret,redirect_uri,grant_type:'authorization_code',code:req.query.code})});
-  check(exchange.ok,'Mã đăng nhập hết hạn',401);
-  const {payload}=await jwtVerify((await exchange.json()).id_token,keys,{
-    issuer:['accounts.google.com','https://accounts.google.com'],audience:client_id,algorithms:['RS256'],requiredClaims:['exp','sub','iat']});
-  check(payload.email_verified===true && typeof payload.email==='string' && payload.nonce===digest(state),'Email chưa xác thực',403);
-  const token=random();
-  await signIn(payload.email.toLowerCase(),payload.sub!,token);
-  res.cookie('rmap',token,{...options,maxAge:8*3600000});
-  res.redirect((process.env.WEB_BASE_URL||env.corsOrigin)+'/manage');
+  try{
+    const state=cookie(req,'oauth');
+    res.clearCookie('oauth',options);
+    check(state && state===req.query.state && typeof req.query.code==='string','Phiên đăng nhập không hợp lệ',403);
+    check(client_id && redirect_uri && client_secret,'Chưa cấu hình Google',503);
+    const exchange=await fetch('https://oauth2.googleapis.com/token',{method:'POST',signal:AbortSignal.timeout(10000),
+      body:new URLSearchParams({client_id,client_secret,redirect_uri,grant_type:'authorization_code',code:req.query.code})});
+    check(exchange.ok,'Mã đăng nhập hết hạn',401);
+    const {payload}=await jwtVerify((await exchange.json()).id_token,keys,{
+      issuer:['accounts.google.com','https://accounts.google.com'],audience:client_id,algorithms:['RS256'],requiredClaims:['exp','sub','iat']});
+    check(payload.email_verified===true && typeof payload.email==='string' && payload.nonce===digest(state),'Email chưa xác thực',403);
+    const token=random();
+    await signIn(payload.email.toLowerCase(),payload.sub!,token);
+    res.cookie('rmap',token,{...options,maxAge:8*3600000});
+    res.redirect(`${env.webBaseUrl}/manage`);
+  }catch(err:any){
+    if(!err?.public) console.error('OAuth callback error',err?.code??err?.name);
+    const msg=err?.public && typeof err.message==='string'?err.message:'Đăng nhập thất bại, vui lòng thử lại.';
+    res.redirect(`${env.webBaseUrl}/manage?authError=${encodeURIComponent(msg)}`);
+  }
 });
 export async function signIn(email:string,sub:string,token:string){
   await transaction(async db=>{

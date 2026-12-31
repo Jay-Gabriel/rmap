@@ -5,6 +5,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {z} from 'zod';
 import type {PoolClient} from 'pg';
 import {admin,guard} from './auth.js';
+import {invalidateCatalogCache} from './catalog.js';
 import {check,transaction,uuid} from './common.js';
 import {pgPool} from './db/postgres.js';
 
@@ -216,5 +217,6 @@ revisions.post('/admin/revisions/:id',guard,admin,async(req,res)=>{
     await db.query('insert into change_log(entity_type,entity_id,actor,before_json,after_json,reason) values($1,$2,$3,$4,$5,$6)',
       [c.kind,c.target,actor,c.original,{revision:c.id,status,body:c.body,date},reason]);
   });
+  if(approve) await invalidateCatalogCache();
   res.sendStatus(204);
 });

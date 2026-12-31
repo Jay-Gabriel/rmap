@@ -1,0 +1,29 @@
+# Secrets must be supplied at install time via an existing Secret or --set.
+# Do not commit real passwords or tokens here.
+secrets:
+  existingSecret: rmap-secrets
+
+api:
+  replicaCount: 1
+  image: rmap-api:local
+  pullPolicy: IfNotPresent
+  port: 4000
+  corsOrigin: http://localhost:8081
+  otelServiceName: rmap-api
+  otelEndpoint: "" # Defaults to http://<release>-jaeger:4318/v1/traces when jaeger.enabled=true
+
+postgres:
+  image: postgis/postgis:16-3.4-alpine
+  port: 5432
+  db: rmap
+  user: rmap
+
+redis:
+  image: redis:7-alpine
+  port: 6379
+
+jaeger:
+  enabled: true
+  image: jaegertracing/all-in-one:1.60
+  uiPort: 16686
+  otlpHttpPort: 4318

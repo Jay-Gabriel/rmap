@@ -1,0 +1,44 @@
+{{- if .Values.jaeger.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-jaeger
+  labels:
+    app: {{ .Release.Name }}-jaeger
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-jaeger
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-jaeger
+    spec:
+      containers:
+        - name: jaeger
+          image: {{ .Values.jaeger.image }}
+          env:
+            - name: COLLECTOR_OTLP_ENABLED
+              value: "true"
+          ports:
+            - name: ui
+              containerPort: {{ .Values.jaeger.uiPort }}
+            - name: otlp-http
+              containerPort: {{ .Values.jaeger.otlpHttpPort }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-jaeger
+spec:
+  selector:
+    app: {{ .Release.Name }}-jaeger
+  ports:
+    - name: ui
+      port: {{ .Values.jaeger.uiPort }}
+      targetPort: ui
+    - name: otlp-http
+      port: {{ .Values.jaeger.otlpHttpPort }}
+      targetPort: otlp-http
+{{- end }}

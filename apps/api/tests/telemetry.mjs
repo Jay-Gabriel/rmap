@@ -84,7 +84,9 @@ test('exports a real span to a local OTLP HTTP collector and shuts down cleanly'
 
 test('server.js auto-instruments real HTTP /health requests after telemetry bootstrap', async (t) => {
   const received = [];
+  const paths = [];
   const collector = http.createServer((req, res) => {
+    paths.push(req.url);
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
     req.on('end', () => {
@@ -109,8 +111,9 @@ test('server.js auto-instruments real HTTP /health requests after telemetry boot
   });
   t.after(() => { if (child.exitCode === null) child.kill('SIGKILL'); });
   await new Promise((resolve, reject) => {
+    let out = '';
     const timer = setTimeout(() => reject(new Error('server did not start')), 8000);
-    child.stdout.on('data', (d) => { if (d.toString().includes('listening')) { clearTimeout(timer); resolve(); } });
+    child.stdout.on('data', (d) => { out += d.toString(); if (out.includes('listening')) { clearTimeout(timer); resolve(); } });
     child.on('exit', (code) => { clearTimeout(timer); reject(new Error(`server exited ${code}`)); });
   });
   const res = await fetch(`http://127.0.0.1:${port}/health`, { headers: { connection: 'close' } });
@@ -119,4 +122,5 @@ test('server.js auto-instruments real HTTP /health requests after telemetry boot
   child.kill('SIGTERM');
   assert.equal(await exited, 0);
   assert.ok(received.some((b) => b.includes('/health') && b.includes('rmap-api-test')), 'expected auto-instrumented /health span');
+  assert.ok(paths.every((p) => p === '/v1/traces'), `unexpected OTLP paths: ${paths.join(', ')}`);
 });

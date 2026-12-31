@@ -24,5 +24,6 @@ kubectl port-forward svc/rmap-jaeger 16686:16686
 # Visit http://localhost:16686 and select service "rmap-api"
 ```
 
-For Docker Compose only, run:
+For Docker Compose only, this starts Postgres, Redis, MinIO and Jaeger (the API is not part of
+`infra/docker-compose.yml`; run it separately with `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318/v1/traces`):
 `docker compose -f infra/docker-compose.yml -f infra/compose.otel.yml up`

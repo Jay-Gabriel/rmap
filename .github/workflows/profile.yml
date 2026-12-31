@@ -66,6 +66,7 @@ jobs:
           (cd apps/api && node --test tests/ai-suggest.mjs)
           (cd apps/api && node --test tests/events.mjs)
           (cd apps/api && node --test tests/hardening.mjs)
+          (cd apps/api && node --test tests/telemetry.mjs)
           (cd apps/api && node tests/profile.mjs)
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE rmap_profile_dev'
           demo_url="${TEST_DATABASE_URL%/*}/rmap_profile_dev"

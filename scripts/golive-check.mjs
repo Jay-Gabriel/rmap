@@ -1,16 +1,19 @@
 import { execSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT_DIR = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const FORBIDDEN_PROD_SECRETS = ['rmap_dev_password', 'local-images-only'];
+const PROD_ENV = 'infra/.env.prod.example';
 const PROD_CONFIG_FILES = [
   'apps/api/Dockerfile',
   'infra/nginx.prod.conf',
   'infra/docker-compose.prod.yml',
-  'infra/.env.prod.example',
+  'infra/Caddyfile.prod',
+  PROD_ENV,
 ];
 
 export function checkExportedHtml(html, hasFavicon) {
@@ -30,6 +33,16 @@ export function checkProdConfigSafety(contents) {
   const source = String(contents ?? '');
   const found = FORBIDDEN_PROD_SECRETS.filter((token) => source.includes(token));
   return { ok: found.length === 0, found };
+}
+
+export function checkProdEnvExample(contents) {
+  const { DOMAIN, CORS_ORIGIN, WEB_BASE_URL, GOOGLE_CALLBACK } = parseEnv(contents);
+  const origin = `https://${DOMAIN}`;
+  const issues = [];
+  if (!DOMAIN || DOMAIN.length > 253 || /[^a-z0-9.-]/i.test(DOMAIN)) issues.push('invalid_domain');
+  if (CORS_ORIGIN !== origin || WEB_BASE_URL !== origin) issues.push('origin_mismatch');
+  if (GOOGLE_CALLBACK !== `${origin}/v1/auth/callback`) issues.push('invalid_google_callback');
+  return issues;
 }
 
 export function summarizeGates(gates) {
@@ -82,12 +95,17 @@ function runWebExportSeoGate() {
   }
 }
 
-function runDeployConfigsGate() {
+export function runDeployConfigsGate() {
   const start = Date.now();
   const missing = PROD_CONFIG_FILES.filter((rel) => !existsSync(join(ROOT_DIR, rel)));
   if (missing.length > 0) return { name: 'deploy_configs', status: 'FAIL', durationMs: Date.now() - start, missing };
-  const safety = checkProdConfigSafety(PROD_CONFIG_FILES.map((rel) => readFileSync(join(ROOT_DIR, rel), 'utf8')).join('\n'));
-  return { name: 'deploy_configs', status: safety.ok ? 'PASS' : 'FAIL', durationMs: Date.now() - start, filesChecked: PROD_CONFIG_FILES.length, forbiddenFound: safety.found };
+  const configs = Object.fromEntries(PROD_CONFIG_FILES.map((rel) => [rel, readFileSync(join(ROOT_DIR, rel), 'utf8')]));
+  const safety = checkProdConfigSafety(Object.values(configs).join('\n'));
+  const issues = checkProdEnvExample(configs[PROD_ENV]);
+  return {
+    name: 'deploy_configs', status: safety.ok && !issues.length ? 'PASS' : 'FAIL',
+    durationMs: Date.now() - start, filesChecked: PROD_CONFIG_FILES.length, forbiddenFound: safety.found, issues,
+  };
 }
 
 export async function runLiveCatalogProbe(apiUrl, request = fetch) {

@@ -86,6 +86,46 @@ export function sanitizeSuggestion(raw: unknown, model: string): AiSuggestion {
   };
 }
 
+// Keep only claims supported by explicit statements in the supplied notes.
+// Unknown wording or conflicting mentions require a human decision.
+const amenityTerms = {
+  car_parking: 'bãi (?:đỗ |giữ )?(?:xe )?(?:ô tô|xe hơi)|chỗ (?:đỗ|đậu) (?:xe )?ô tô',
+  air_conditioning: 'máy lạnh|điều hoà|điều hòa',
+  kids_play_area: 'khu (?:vui )?chơi (?:cho )?(?:trẻ em|trẻ nhỏ)',
+  pet_friendly: 'cho phép (?:mang |đưa )?thú cưng(?: vào)?|thân thiện với thú cưng',
+};
+const purposeTerms: Record<PurposeTag,string> = {
+  'hoc-lam-viec':'học(?: bài| tập)?|làm việc',
+  'hen-ho':'hẹn hò', 'tu-tap':'tụ tập', 'chup-anh':'chụp ảnh',
+  'gia-dinh':'gia đình', 'nhau-dem':'nhậu đêm',
+};
+
+function groundDraft(draft: AiSuggestion, notes: string[]): AiSuggestion {
+  const clauses = notes.flatMap(note => note.split(/[.,;!\n]/u)).map(s => s.trim()).filter(Boolean);
+  const excerpts = new Set<string>();
+  function supported(terms: string, prefix: string, claim: Tri) {
+    if (claim === 'unknown') return false;
+    const mention = new RegExp('(?:^| )(' + terms + ')(?:$|[^\\p{L}])', 'iu');
+    const exact = new RegExp('^(?:quán (?:rộng )?)?' + prefix + '(?:' + terms + ')$', 'iu');
+    const normalized = (c: string) => c.normalize('NFC').replace(/\s+/gu, ' ');
+    const matches = clauses.filter(c => mention.test(normalized(c)));
+    if (!matches.length || !matches.every(c => exact.test(normalized(c)))) return false;
+    excerpts.add(matches[0]);
+    return true;
+  }
+  draft.purpose_tags = draft.purpose_tags.filter(tag =>
+    supported(purposeTerms[tag], '(?:phù hợp|thích hợp|hợp|lý tưởng) (?:cho |để |đi )?', 'yes'));
+  for (const key of Object.keys(amenityTerms) as (keyof typeof amenityTerms)[]) {
+    const value = draft.amenities_json[key];
+    const prefix = key === 'pet_friendly' ? '' : 'có ';
+    if (!supported(amenityTerms[key], (value === 'no' ? 'không ' : '') + prefix, value)) {
+      draft.amenities_json[key] = 'unknown';
+    }
+  }
+  draft.reasons = [...excerpts];
+  return draft;
+}
+
 export async function suggestPlaceDraft(
   rawInput: AiSuggestInput,
   opts?: {baseUrl?: string; model?: string; timeoutMs?: number},
@@ -118,7 +158,7 @@ export async function suggestPlaceDraft(
   let parsed: unknown = null;
   try { parsed = payload?.message?.content ? JSON.parse(payload.message.content) : null; } catch { parsed = null; }
   check(parsed, 'AI trả dữ liệu chưa hợp lệ, vui lòng thử lại', 502);
-  return sanitizeSuggestion(parsed, model);
+  return groundDraft(sanitizeSuggestion(parsed, model), input.notes);
 }
 
 let activeAiJobs = 0;

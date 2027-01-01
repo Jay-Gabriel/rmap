@@ -25,7 +25,7 @@ export async function runGovapAiBatch({catalogPath, outPath, limit = 25, baseUrl
   let generated = 0, skipped = 0, errors = 0;
   for (const p of places) {
     if (rows[p.id]?.status === 'draft' && !rows[p.id].error) { skipped++; continue; }
-    const notes = (p.videoCards || []).map(v => v.note).filter(Boolean).slice(0, 15);
+    const notes = (p.videoCards || []).map(v => (v.note ?? '').trim().slice(0, 300)).filter(Boolean).slice(0, 15);
     try {
       const draft = await suggestPlaceDraft({
         brand_name: p.brandName || p.name,

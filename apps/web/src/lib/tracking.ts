@@ -8,6 +8,26 @@ const SESSION_KEY = 'rmap_session_id';
 const UTM_KEY = 'rmap_utm_source';
 const GROUP_KEY = 'rmap_test_group';
 
+const CONSENT_KEY = 'rmap_tracking_consent';
+type Consent = 'granted' | 'denied';
+
+export function getTrackingConsent(): Consent | null {
+  try {
+    const value = window.localStorage.getItem(CONSENT_KEY);
+    return value === 'granted' || value === 'denied' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setTrackingConsent(choice: Consent): void {
+  try {
+    window.localStorage.setItem(CONSENT_KEY, choice);
+  } catch {
+    // Storage may be blocked. Keep tracking off without a saved grant.
+  }
+}
+
 function getSessionId(): string {
   try {
     const existing = window.localStorage.getItem(SESSION_KEY);
@@ -40,11 +60,12 @@ export function trackEvent(
   opts?: {placeId?: string; metadata?: Record<string, string | number | boolean>},
 ): void {
   try {
-    if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+    if (getTrackingConsent() !== 'granted' || typeof fetch !== 'function') return;
     const {utmSource, testGroup} = getAttribution();
     fetch(API + '/events', {
       method: 'POST',
-      credentials: 'include',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
       keepalive: true,
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({

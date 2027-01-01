@@ -34,10 +34,10 @@ const tri = (v: unknown): Tri => (typeof v === 'string' && TRI_SET.has(v) ? (v a
 
 const OLLAMA_SCHEMA = {
   type: 'object',
-  required: ['summary_text', 'purpose_tags', 'amenities_json', 'reasons'],
+  required: ['summary_text', 'purpose_tags', 'amenities_json'],
   properties: {
     summary_text: {type: 'string'},
-    purpose_tags: {type: 'array', items: {type: 'string', enum: [...PURPOSE_TAGS]}},
+    purpose_tags: {type: 'array', maxItems: 4, items: {type: 'string', enum: [...PURPOSE_TAGS]}},
     amenities_json: {
       type: 'object',
       required: ['car_parking', 'air_conditioning', 'kids_play_area', 'pet_friendly'],
@@ -48,16 +48,14 @@ const OLLAMA_SCHEMA = {
         pet_friendly: {type: 'string', enum: ['yes', 'no', 'unknown']},
       },
     },
-    reasons: {type: 'array', items: {type: 'string'}},
   },
 };
 
 const SYSTEM_PROMPT = [
   'Bạn là trợ lý biên tập dữ liệu quán ăn RMap tại TP.HCM. Chỉ dựa vào JSON đầu vào, tuyệt đối không bịa thông tin.',
-  'Viết summary_text 1-2 câu tiếng Việt tự nhiên (tối đa 220 ký tự), không emoji.',
+  'Trong summary_text, trích nguyên văn một câu ngắn từ notes về mục đích hoặc tiện ích đã xác nhận (ít nhất 10 ký tự). Nếu không có, ghi tên và địa chỉ.',
   'Chỉ chọn purpose_tags trong: hoc-lam-viec, hen-ho, tu-tap, chup-anh, gia-dinh, nhau-dem (tối đa 4 nhãn).',
   'Mỗi tiện ích trong amenities_json chỉ ghi yes/no khi đầu vào nêu rõ; nếu không nêu rõ BẮT BUỘC ghi unknown.',
-  'Mục reasons ghi 1-3 lý do ngắn bằng tiếng Việt nêu rõ bằng chứng lấy từ đầu vào.',
 ].join(' ');
 
 export function sanitizeSuggestion(raw: unknown, model: string): AiSuggestion {
@@ -100,29 +98,60 @@ const purposeTerms: Record<PurposeTag,string> = {
   'gia-dinh':'gia đình', 'nhau-dem':'nhậu đêm',
 };
 
-function groundDraft(draft: AiSuggestion, notes: string[]): AiSuggestion {
-  const clauses = notes.flatMap(note => note.split(/[.,;!\n]/u)).map(s => s.trim()).filter(Boolean);
+const purposePrefix = '(?:phù hợp|thích hợp|hợp|lý tưởng) (?:cho |để |đi )?';
+const amenityKeys = Object.keys(amenityTerms) as (keyof typeof amenityTerms)[];
+const amenityPrefix = (key: keyof typeof amenityTerms) => key === 'pet_friendly' ? '' : 'có ';
+const exactClaim = (prefix: string, terms: string) =>
+  new RegExp('^(?:quán (?:rộng )?)?' + prefix + '(?:' + terms + ')$', 'iu');
+const statements = [
+  ...PURPOSE_TAGS.map(tag => exactClaim(purposePrefix, purposeTerms[tag])),
+  ...amenityKeys.map(key => exactClaim('(?:không )?' + amenityPrefix(key), amenityTerms[key])),
+];
+
+function groundDraft(draft: AiSuggestion, input: AiSuggestInput): AiSuggestion {
+  // A trailing qualification can reverse an earlier statement. Only separate
+  // a list when every part is an independently understood statement.
+  const normalize = (s: string) => s.normalize('NFC').replace(/\s+/gu, ' ');
+  const notes = input.notes.map(note => {
+    const parts = note.replace(/[.!]$/u, '').split(/[.,;!\n]/u).map(s => s.trim());
+    const clear = parts.every(part => statements.some(re => re.test(normalize(part))));
+    return {note, parts, clear};
+  });
   const excerpts = new Set<string>();
-  function supported(terms: string, prefix: string, claim: Tri) {
-    if (claim === 'unknown') return false;
-    const mention = new RegExp('(?:^| )(' + terms + ')(?:$|[^\\p{L}])', 'iu');
-    const exact = new RegExp('^(?:quán (?:rộng )?)?' + prefix + '(?:' + terms + ')$', 'iu');
-    const normalized = (c: string) => c.normalize('NFC').replace(/\s+/gu, ' ');
-    const matches = clauses.filter(c => mention.test(normalized(c)));
-    if (!matches.length || !matches.every(c => exact.test(normalized(c)))) return false;
-    excerpts.add(matches[0]);
+  function supported(terms: string, prefix: string) {
+    const mention = new RegExp('(?:^|[^\\p{L}])(?:' + terms + ')(?:$|[^\\p{L}])', 'iu');
+    const exact = exactClaim(prefix, terms);
+    let excerpt = '';
+    for (const {note, parts, clear} of notes) {
+      if (!mention.test(normalize(note))) continue;
+      if (!clear) return false;
+      for (const part of parts) {
+        if (!mention.test(normalize(part))) continue;
+        if (!exact.test(normalize(part))) return false;
+        excerpt ||= part;
+      }
+    }
+    if (!excerpt) return false;
+    excerpts.add(excerpt);
     return true;
   }
-  draft.purpose_tags = draft.purpose_tags.filter(tag =>
-    supported(purposeTerms[tag], '(?:phù hợp|thích hợp|hợp|lý tưởng) (?:cho |để |đi )?', 'yes'));
-  for (const key of Object.keys(amenityTerms) as (keyof typeof amenityTerms)[]) {
+  draft.purpose_tags = draft.purpose_tags.filter(tag => supported(purposeTerms[tag], purposePrefix));
+  for (const key of amenityKeys) {
     const value = draft.amenities_json[key];
-    const prefix = key === 'pet_friendly' ? '' : 'có ';
-    if (!supported(amenityTerms[key], (value === 'no' ? 'không ' : '') + prefix, value)) {
-      draft.amenities_json[key] = 'unknown';
-    }
+    const prefix = (value === 'no' ? 'không ' : '') + amenityPrefix(key);
+    if (value !== 'unknown' && !supported(amenityTerms[key], prefix)) draft.amenities_json[key] = 'unknown';
   }
   draft.reasons = [...excerpts];
+
+  // Construct the draft from verified fields instead of trusting generated prose.
+  const kind = {restaurant: 'quán ăn', cafe: 'quán cà phê', fast_food: 'quán ăn nhanh'}[input.category];
+  const intro = input.brand_name + ' là ' + kind;
+  const located = intro + ' tại ' + input.address + '.';
+  const summary = located.length <= 220 ? located : intro + '.';
+  const selected = draft.summary_text.replace(/[.!]$/u, '');
+  const evidence = excerpts.has(selected) ? selected : draft.reasons[0];
+  const detail = evidence && evidence[0].toUpperCase() + evidence.slice(1) + '.';
+  draft.summary_text = detail && summary.length + 1 + detail.length <= 220 ? summary + ' ' + detail : summary;
   return draft;
 }
 
@@ -158,7 +187,7 @@ export async function suggestPlaceDraft(
   let parsed: unknown = null;
   try { parsed = payload?.message?.content ? JSON.parse(payload.message.content) : null; } catch { parsed = null; }
   check(parsed, 'AI trả dữ liệu chưa hợp lệ, vui lòng thử lại', 502);
-  return groundDraft(sanitizeSuggestion(parsed, model), input.notes);
+  return groundDraft(sanitizeSuggestion(parsed, model), input);
 }
 
 let activeAiJobs = 0;

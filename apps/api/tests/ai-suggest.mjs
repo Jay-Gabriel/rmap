@@ -184,6 +184,17 @@ test('AI claims require explicit, consistent notes and return source excerpts', 
     assert.deepEqual(draft.reasons,[]);
   }
   await assert.rejects(ask(['a'.repeat(301)]), ZodError);
+  for (const notes of [
+    ['Có máy lạnh, nhưng đã hỏng', 'Hợp hẹn hò, có lẽ vậy'],
+    ['Có máy lạnh. Hiện không dùng được.', 'Hợp hẹn hò; chưa chắc'],
+    ['Có máy lạnh, có thể', 'Hợp hẹn hò?'],
+    ['Có máy lạnh', 'Không có: máy lạnh'],
+  ]) {
+    const uncertain = await ask(notes);
+    assert.equal(uncertain.amenities_json.air_conditioning, 'unknown');
+    assert.deepEqual(uncertain.purpose_tags, []);
+    assert.deepEqual(uncertain.reasons, []);
+  }
   const conflict = await ask(['Có máy lạnh', 'Không có  điều hòa'.normalize('NFD')]);
   assert.equal(conflict.amenities_json.air_conditioning,'unknown');
   const notes = ['Có máy lạnh', 'Không có bãi xe ô tô', 'Phù hợp hẹn hò'];
@@ -193,4 +204,18 @@ test('AI claims require explicit, consistent notes and return source excerpts', 
   assert.equal(good.amenities_json.car_parking,'no');
   assert.deepEqual(new Set(good.reasons),new Set(notes));
   assert.deepEqual(await ask(notes),good);
+  reply.summary_text = 'Có máy lạnh.';
+  assert.match((await ask(notes)).summary_text, /Có máy lạnh\.$/);
+  assert.doesNotMatch((await ask(['Có máy lạnh, nhưng đã hỏng'])).summary_text, /máy lạnh/);
+  const clear = await ask(['Có máy lạnh. Hợp hẹn hò.']);
+  assert.equal(clear.amenities_json.air_conditioning,'yes');
+  assert.deepEqual(clear.purpose_tags,['hen-ho']);
+  reply.summary_text = 'Ẩm thực Treng Vàng có nhiều tiện ích và dịch vụ.';
+  const menu = await ask(['Menu branch — Bao tử hầm tiêu, Cải mầm cá ngừ']);
+  assert.match(menu.summary_text, /^Ẩm thực Tre Vàng/);
+  assert.doesNotMatch(menu.summary_text, /Treng|tiện ích|dịch vụ/);
+  assert.ok(menu.summary_text.length <= 220);
+  reply.amenities_json.pet_friendly = 'no';
+  assert.equal((await ask(['Cho phép mang thú cưng vào'])).amenities_json.pet_friendly,'unknown');
+  assert.equal((await ask(['Không cho phép mang thú cưng vào'])).amenities_json.pet_friendly,'no');
 });

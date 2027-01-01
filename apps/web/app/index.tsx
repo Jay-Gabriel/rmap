@@ -31,6 +31,7 @@ import {
 } from '../src/data/mockData';
 import { initialRegion, VIETNAM_REGIONS } from '../src/data/vietnamProvinces';
 import { api, useRMapStore } from '../src/lib/rmapStore';
+import { matchesPlaceQuery, parseCompoundQuery } from '../src/lib/placeSearch';
 import { loadSavedPlaces, persistSavedPlaces } from '../src/lib/savedPlaces';
 import { trackEvent } from '../src/lib/tracking';
 import { injectRmapGlobalStyles } from '../src/styles/rmapWebCss';
@@ -238,8 +239,8 @@ export default function HomeScreen() {
     const ids=Object.keys(saved);
     api('/places/resolve',{ids}).then(rows=>setUnavailable(rows.filter((r:{place:Place|null})=>!r.place).length)).catch(()=>setUnavailable(-1));
   },[showingSaved,saved]);
+  const parsedSearch = useMemo(() => parseCompoundQuery(query, places), [query, places]);
   const filteredPlaces = useMemo(() => {
-    const normQ = normalizeVietnamese(query);
     const list = places.filter((p) => {
       if (showingSaved && !saved[p.id]) return false;
       if ((activeReviewerSlug && !activeReviewer) || (activeCollectionId && !activeCollection)) return false;
@@ -256,11 +257,8 @@ export default function HomeScreen() {
       if (onlyAc && p.amenities.airConditioning !== 'yes') return false;
       if (priceFilter === 'under60' && (p.priceMinVnd === null || p.priceMinVnd > 60000)) return false;
       if (priceFilter === 'under100' && (p.priceMinVnd === null || p.priceMinVnd > 100000)) return false;
-      if (!normQ) return true;
-      const hay = normalizeVietnamese(
-        `${p.name} ${p.shortStreet} ${p.address} ${p.summaryText} ${p.videoCards.map((v) => v.reviewerName).join(' ')}`,
-      );
-      return hay.includes(normQ);
+      if (!parsedSearch.foodQuery) return true;
+      return matchesPlaceQuery(p, parsedSearch.foodQuery);
     });
     if (sortNearby && userOrigin) {
       return [...list].sort(
@@ -268,7 +266,7 @@ export default function HomeScreen() {
       );
     }
     return list;
-  }, [places, query, area, onlyOpen, onlyAc, priceFilter, showingSaved, saved, activeReviewer, activeCollection, activeReviewerSlug, activeCollectionId, sortNearby, userOrigin]);
+  }, [places, parsedSearch, area, onlyOpen, onlyAc, priceFilter, showingSaved, saved, activeReviewer, activeCollection, activeReviewerSlug, activeCollectionId, sortNearby, userOrigin]);
 
   const activePlace = filteredPlaces.find((p) => p.id === selectedId) ?? null;
   const savedCount = Object.keys(saved).length;
@@ -490,6 +488,12 @@ export default function HomeScreen() {
             : `${filteredPlaces.length} chi nhánh`}
         </Text>
       </View>
+
+      {parsedSearch.inferredPoint && (
+        <Text style={styles.listCount} numberOfLines={1}>
+          Quanh {parsedSearch.inferredPoint.label}
+        </Text>
+      )}
 
       {showingSaved && unavailable!==0&&<Text>{unavailable<0?'Chưa cập nhật được danh sách':unavailable+' quán không còn khả dụng'}</Text>}
       {showingSaved && (

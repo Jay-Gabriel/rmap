@@ -150,3 +150,37 @@ test('HTTP events ingestion, bad inputs, admin RBAC and summary aggregation', as
     assert.equal(summary.topPlaces[0].placeId, VALID_PLACE);
   });
 });
+
+test('PII-like values in utmSource and metadata are dropped after consent', async () => {
+  const rows = [];
+  const mockDb = {async query(sql, params = []) {
+    rows.push(params);
+    return {rows: []};
+  }};
+  const testApp = express();
+  testApp.use(express.json());
+  testApp.use('/v1', createEventsRouter(mockDb, (_req, _res, next) => next(), (_req, _res, next) => next()));
+  testApp.use((err, _req, res, _next) => res.status(err instanceof ZodError ? 400 : 500).json({error: err.message}));
+
+  await withServer(testApp, async url => {
+    const sentinel = 'example@example.invalid';
+    const res = await fetch(url + '/v1/events', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', Origin: ORIGIN},
+      body: JSON.stringify({
+        consent: true, sessionId: SID, eventName: 'page_view',
+        utmSource: sentinel, entryType: '0901234567',
+        metadata: {email: sentinel, screen: sentinel, phone_free: '+84901234567', area: 'Gò Vấp'},
+      }),
+    });
+    assert.equal(res.status, 202);
+    assert.deepEqual(await res.json(), {accepted: 1});
+    const [sessionId, testGroup, utmSource, entryType, eventName, , metadataJson] = rows[0];
+    assert.equal(sessionId, SID);
+    assert.equal(testGroup, 'organic');
+    assert.equal(eventName, 'page_view');
+    assert.equal(utmSource, null);
+    assert.equal(entryType, null);
+    assert.deepEqual(JSON.parse(metadataJson), {area: 'Gò Vấp'});
+  });
+});

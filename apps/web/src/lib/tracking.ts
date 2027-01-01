@@ -9,6 +9,13 @@ const UTM_KEY = 'rmap_utm_source';
 const GROUP_KEY = 'rmap_test_group';
 
 const CONSENT_KEY = 'rmap_tracking_consent';
+// Never keep an email or phone number typed into the URL as attribution.
+const PII_VALUE = /[^\s@]+@[^\s@]+\.[^\s@]+|(?:\+?84|0)\d{9,10}\b/;
+
+function cleanUtm(value: string | null | undefined): string | null {
+  if (!value) return null;
+  return PII_VALUE.test(value) ? null : value;
+}
 type Consent = 'granted' | 'denied';
 
 export function getTrackingConsent(): Consent | null {
@@ -43,11 +50,11 @@ function getSessionId(): string {
 function getAttribution(): {utmSource: string | null; testGroup: 'guided' | 'organic'} {
   try {
     const params = new URLSearchParams(window.location.search);
-    const utm = params.get('utm_source')?.trim().slice(0, 80);
+    const utm = cleanUtm(params.get('utm_source')?.trim().slice(0, 80));
     if (utm) window.sessionStorage.setItem(UTM_KEY, utm);
     if (params.get('group') === 'guided') window.sessionStorage.setItem(GROUP_KEY, 'guided');
     return {
-      utmSource: utm || window.sessionStorage.getItem(UTM_KEY)?.slice(0, 80) || null,
+      utmSource: utm || cleanUtm(window.sessionStorage.getItem(UTM_KEY)?.slice(0, 80)),
       testGroup: window.sessionStorage.getItem(GROUP_KEY) === 'guided' ? 'guided' : 'organic',
     };
   } catch {

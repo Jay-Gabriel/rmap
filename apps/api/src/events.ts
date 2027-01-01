@@ -10,6 +10,13 @@ export const EVENT_NAMES = [
 ] as const;
 
 const BLOCKED_KEYS = /^(lat|lng|lon|latitude|longitude|coords?|gps|email|phone|sdt|sđt|name|address|ip|token|cookie)$/i;
+// Drop values that look like an email or a Vietnamese phone number, whatever the key or field.
+const PII_VALUE = /[^\s@]+@[^\s@]+\.[^\s@]+|(?:\+?84|0)\d{9,10}\b/;
+
+export function redactValue(value: string | null | undefined): string | null {
+  if (value == null) return null;
+  return PII_VALUE.test(value) ? null : value;
+}
 
 export function sanitizeMetadata(raw: unknown): Record<string, string | number | boolean> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
@@ -18,7 +25,7 @@ export function sanitizeMetadata(raw: unknown): Record<string, string | number |
   for (const [key, value] of Object.entries(raw)) {
     if (count >= 10) break;
     if (!key || key.length > 64 || BLOCKED_KEYS.test(key) || ['__proto__', 'constructor', 'prototype'].includes(key)) continue;
-    const clean = typeof value === 'string' ? value.slice(0, 120)
+    const clean = typeof value === 'string' ? (redactValue(value.slice(0, 120)) ?? undefined)
       : (typeof value === 'number' && Number.isFinite(value)) || typeof value === 'boolean' ? value : undefined;
     if (clean === undefined) continue;
     if (Buffer.byteLength(JSON.stringify({...out, [key]: clean}), 'utf8') > 1024) break;
@@ -62,7 +69,7 @@ export function createEventsRouter(
          VALUES ($1, $2, $3, $4, $5,
            CASE WHEN $6::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM places WHERE id = $6::uuid) THEN $6::uuid ELSE NULL END,
            $7::jsonb)`,
-        [ev.sessionId, ev.testGroup, ev.utmSource ?? null, ev.entryType ?? null, ev.eventName, ev.placeId ?? null, JSON.stringify(sanitizeMetadata(ev.metadata))],
+        [ev.sessionId, ev.testGroup, redactValue(ev.utmSource), redactValue(ev.entryType), ev.eventName, ev.placeId ?? null, JSON.stringify(sanitizeMetadata(ev.metadata))],
       );
     }
     res.status(202).json({accepted: batch.length});

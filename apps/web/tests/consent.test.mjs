@@ -44,12 +44,17 @@ test('only an explicit stored grant enables anonymous events', async () => {
     consent: true, sessionId: values.get('rmap_session_id'), testGroup: 'organic', utmSource: null,
     entryType: 'direct', eventName: 'page_view', placeId: null, metadata: {screen: 'home'},
   });
+  window.location.search = '?utm_source=example%40example.invalid';
+  trackEvent('page_view');
+  assert.equal(calls.length, 2);
+  assert.equal(JSON.parse(calls[1][1].body).utmSource, null);
+  window.location.search = '';
   setTrackingConsent('denied');
   trackEvent('page_view');
   Object.defineProperty(window, 'localStorage', {get() { throw Error('blocked'); }});
   setTrackingConsent('granted');
   trackEvent('page_view');
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
 });
 
 test('batch trims and caps notes before AI input validation', async t => {

@@ -74,6 +74,9 @@ jobs:
           (cd apps/api && DATABASE_URL="$demo_url" node tests/demo.mjs)
       - name: Build production API image
         run: docker build -t rmap-api-ci apps/api
+      - name: Validate production Caddyfile
+        run: |
+          docker run --rm -e DOMAIN=rmap.example -v "$PWD/infra/Caddyfile.prod:/etc/caddy/Caddyfile:ro" caddy:2.10-alpine caddy validate --config /etc/caddy/Caddyfile
       - name: Check isolated local stack
         run: |
           export RMAP_LOCAL_PASSWORD="$(openssl rand -hex 24)"

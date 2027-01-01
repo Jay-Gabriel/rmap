@@ -30,8 +30,16 @@ CORS_ORIGIN=https://maps.example
 WEB_BASE_URL=https://maps.example
 GOOGLE_CALLBACK=https://maps.example/v1/auth/callback`;
   assert.deepEqual(checkProdEnvExample(env), []);
-  for (const domain of ['', 'a'.repeat(254), 'https://maps.example']) {
-    assert.ok(checkProdEnvExample(env.replace('maps.example', domain)).includes('invalid_domain'));
+  const label = 'a'.repeat(63);
+  const maxDomain = [label, label, label, 'b'.repeat(61)].join('.');
+  for (const domain of ['a.b', 'r-map.example', maxDomain]) {
+    assert.deepEqual(checkProdEnvExample(env.replaceAll('maps.example', domain)), []);
+  }
+  for (const domain of [
+    'maps..example', 'a'.repeat(64) + '.example', '', '.example', 'maps.example.', 'maps',
+    '-maps.example', 'maps-.example', 'a_b.example', maxDomain + 'b', 'https://maps.example',
+  ]) {
+    assert.deepEqual(checkProdEnvExample(env.replaceAll('maps.example', domain)), ['invalid_domain'], domain);
   }
   assert.ok(checkProdEnvExample('').includes('invalid_domain'));
   assert.deepEqual(checkProdEnvExample(env.replace('WEB_BASE_URL=https://', 'WEB_BASE_URL=http://')), ['origin_mismatch']);

@@ -39,7 +39,11 @@ export function checkProdEnvExample(contents) {
   const { DOMAIN, CORS_ORIGIN, WEB_BASE_URL, GOOGLE_CALLBACK } = parseEnv(contents);
   const origin = `https://${DOMAIN}`;
   const issues = [];
-  if (!DOMAIN || DOMAIN.length > 253 || /[^a-z0-9.-]/i.test(DOMAIN)) issues.push('invalid_domain');
+  const labels = DOMAIN?.split('.') ?? [];
+  const validLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+  if (!DOMAIN || DOMAIN.length > 253 || labels.length < 2 || !labels.every((label) => validLabel.test(label))) {
+    issues.push('invalid_domain');
+  }
   if (CORS_ORIGIN !== origin || WEB_BASE_URL !== origin) issues.push('origin_mismatch');
   if (GOOGLE_CALLBACK !== `${origin}/v1/auth/callback`) issues.push('invalid_google_callback');
   return issues;

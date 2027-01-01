@@ -41,7 +41,7 @@ test('only an explicit stored grant enables anonymous events', async () => {
   assert.equal(request.credentials, 'omit');
   assert.match(values.get('rmap_session_id'), /^[a-f0-9-]{36}$/);
   assert.deepEqual(JSON.parse(request.body), {
-    sessionId: values.get('rmap_session_id'), testGroup: 'organic', utmSource: null,
+    consent: true, sessionId: values.get('rmap_session_id'), testGroup: 'organic', utmSource: null,
     entryType: 'direct', eventName: 'page_view', placeId: null, metadata: {screen: 'home'},
   });
   setTrackingConsent('denied');

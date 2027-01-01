@@ -112,10 +112,23 @@ test('HTTP events ingestion, bad inputs, admin RBAC and summary aggregation', as
     assert.equal((await post({sessionId: SID, eventName: 'evil'})).status, 400);
     assert.equal((await post({events: Array(21).fill({sessionId: SID, eventName: 'page_view'})})).status, 400);
 
+    const base = {sessionId: SID, eventName: 'page_view'};
+    for (const consent of [undefined, null, false, 'true', 1, {}, [true]]) {
+      const ignored = await post({...base, consent, metadata: {consent: true}});
+      assert.equal(ignored.status, 202);
+      assert.deepEqual(await ignored.json(), {accepted: 0});
+    }
+    const ignoredBatch = await post({consent: true, events: [base, {...base, consent: false}]});
+    assert.deepEqual(await ignoredBatch.json(), {accepted: 0});
+    assert.equal(rows.length, 0);
+
     const ok = await post({
       events: [
-        {sessionId: SID, testGroup: 'guided', eventName: 'place_view', placeId: VALID_PLACE, metadata: {lat: 10.7, email: 'a@b.c', area: 'Q1'}},
-        {sessionId: SID, eventName: 'save_place', placeId: MISSING_PLACE},
+        base,
+        {...base, consent: false},
+        {...base, consent: 'true'},
+        {consent: true, sessionId: SID, testGroup: 'guided', eventName: 'place_view', placeId: VALID_PLACE, metadata: {lat: 10.7, email: 'a@b.c', area: 'Q1'}},
+        {consent: true, sessionId: SID, eventName: 'save_place', placeId: MISSING_PLACE},
       ],
     });
     assert.equal(ok.status, 202);

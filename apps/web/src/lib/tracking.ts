@@ -69,7 +69,7 @@ export function trackEvent(
       keepalive: true,
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({
-        sessionId: getSessionId(), testGroup, utmSource,
+        consent: true, sessionId: getSessionId(), testGroup, utmSource,
         entryType: document.referrer ? 'referral' : 'direct',
         eventName, placeId: opts?.placeId ?? null, metadata: opts?.metadata,
       }),

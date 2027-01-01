@@ -29,6 +29,8 @@ export function sanitizeMetadata(raw: unknown): Record<string, string | number |
 }
 
 const eventItemSchema = z.object({
+  // Consent is per event. Old clients and malformed flags must fail closed.
+  consent: z.boolean().catch(false),
   sessionId: uuid,
   testGroup: z.enum(['guided', 'organic']).default('organic'),
   utmSource: z.string().max(80).nullish(),
@@ -53,7 +55,7 @@ export function createEventsRouter(
 ) {
   const router = Router();
   router.post('/events', async (req, res) => {
-    const batch = eventBatchSchema.parse(req.body);
+    const batch = eventBatchSchema.parse(req.body).filter(event => event.consent === true);
     for (const ev of batch) {
       await db.query(
         `INSERT INTO events (session_id, test_group, utm_source, entry_type, event_name, place_id, metadata_json)

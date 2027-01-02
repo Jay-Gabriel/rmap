@@ -41,6 +41,19 @@ test('sanitizeMetadata strips PII/coordinates and enforces limits', () => {
   assert.ok(Object.keys(big).length <= 10);
   assert.ok(Buffer.byteLength(JSON.stringify(big), 'utf8') <= 1024);
   assert.deepEqual(sanitizeMetadata('bad'), {});
+  assert.deepEqual(sanitizeMetadata({ price: 100000, guests: 2, screen: '100 000' }), { price: 100000, guests: 2, screen: '100 000' });
+  assert.equal(sanitizeMetadata({ screen: '0912345678' }).screen, undefined);
+  assert.equal(sanitizeMetadata({ screen: '0912 345 678' }).screen, undefined);
+  assert.equal(sanitizeMetadata({ screen: '0912-345-678' }).screen, undefined);
+  assert.equal(sanitizeMetadata({ screen: '090 123 4567' }).screen, undefined);
+  assert.equal(sanitizeMetadata({ screen: '090-123-4567' }).screen, undefined);
+  assert.equal(sanitizeMetadata({ screen: '+84 912 345 678' }).screen, undefined);
+  assert.equal(sanitizeMetadata({ screen: '+84 90 123 4567' }).screen, undefined);
+  assert.equal(sanitizeMetadata({ screen: 'a@b.co' }).screen, undefined);
+  assert.equal(sanitizeMetadata({ screen: '0912 và 345 678' }).screen, '0912 và 345 678');
+  assert.equal(sanitizeMetadata({ screen: '091234567890' }).screen, '091234567890');
+  assert.equal(sanitizeMetadata({ screen: 'a'.repeat(115) + '090 123 4567' }).screen, undefined);
+  assert.equal(sanitizeMetadata({ screen: 'a'.repeat(110) + '0123456789012' }).screen, undefined);
 });
 
 test('eventBatchSchema normalizes single/batch and rejects bad inputs', () => {

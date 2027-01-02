@@ -48,13 +48,36 @@ test('only an explicit stored grant enables anonymous events', async () => {
   trackEvent('page_view');
   assert.equal(calls.length, 2);
   assert.equal(JSON.parse(calls[1][1].body).utmSource, null);
+  for (const bad of ['090 123 4567', '090-123-4567', '+84 90 123 4567', '+84 912 345 678', '0901234567']) {
+    window.location.search = '?utm_source=' + encodeURIComponent(bad);
+    trackEvent('page_view');
+    assert.equal(JSON.parse(calls.at(-1)[1].body).utmSource, null);
+  }
+  window.location.search = '?utm_source=' + 'a'.repeat(70) + '0901234567890123';
+  trackEvent('page_view');
+  assert.equal(JSON.parse(calls.at(-1)[1].body).utmSource, null);
+  window.location.search = '?utm_source=zalo%20ads';
+  trackEvent('page_view');
+  assert.equal(JSON.parse(calls.at(-1)[1].body).utmSource, 'zalo ads');
+  window.sessionStorage.setItem('rmap_utm_source', '090 123 4567');
+  window.location.search = '';
+  trackEvent('page_view');
+  assert.equal(JSON.parse(calls.at(-1)[1].body).utmSource, null);
+  values.delete('rmap_utm_source');
+  trackEvent('page_view', {metadata: {screen: '090 123 4567'}});
+  assert.deepEqual(JSON.parse(calls.at(-1)[1].body).metadata, {});
+  trackEvent('page_view', {metadata: {screen: 'x'.repeat(115) + '090 123 4567'}});
+  assert.deepEqual(JSON.parse(calls.at(-1)[1].body).metadata, {});
+  trackEvent('page_view', {metadata: {price: 150000, guests: 2, screen: '100 000'}});
+  assert.deepEqual(JSON.parse(calls.at(-1)[1].body).metadata, {price: 150000, guests: 2, screen: '100 000'});
+  const beforeDenied = calls.length;
   window.location.search = '';
   setTrackingConsent('denied');
   trackEvent('page_view');
   Object.defineProperty(window, 'localStorage', {get() { throw Error('blocked'); }});
   setTrackingConsent('granted');
   trackEvent('page_view');
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, beforeDenied);
 });
 
 test('batch trims and caps notes before AI input validation', async t => {

@@ -41,6 +41,19 @@ test('sanitizeMetadata strips PII/coordinates and enforces limits', () => {
   assert.ok(Object.keys(big).length <= 10);
   assert.ok(Buffer.byteLength(JSON.stringify(big), 'utf8') <= 1024);
   assert.deepEqual(sanitizeMetadata('bad'), {});
+  assert.deepEqual(sanitizeMetadata({ price: 100000, guests: 2, screen: '100 000' }), { price: 100000, guests: 2, screen: '100 000' });
+  assert.equal(sanitizeMetadata({ screen: '0912345678' }).screen, undefined);
+  assert.equal(sanitizeMetadata({ screen: '0912 345 678' }).screen, undefined);
+  assert.equal(sanitizeMetadata({ screen: '0912-345-678' }).screen, undefined);
+  assert.equal(sanitizeMetadata({ screen: '090 123 4567' }).screen, undefined);
+  assert.equal(sanitizeMetadata({ screen: '090-123-4567' }).screen, undefined);
+  assert.equal(sanitizeMetadata({ screen: '+84 912 345 678' }).screen, undefined);
+  assert.equal(sanitizeMetadata({ screen: '+84 90 123 4567' }).screen, undefined);
+  assert.equal(sanitizeMetadata({ screen: 'a@b.co' }).screen, undefined);
+  assert.equal(sanitizeMetadata({ screen: '0912 và 345 678' }).screen, '0912 và 345 678');
+  assert.equal(sanitizeMetadata({ screen: '091234567890' }).screen, '091234567890');
+  assert.equal(sanitizeMetadata({ screen: 'a'.repeat(115) + '090 123 4567' }).screen, undefined);
+  assert.equal(sanitizeMetadata({ screen: 'a'.repeat(110) + '0123456789012' }).screen, undefined);
 });
 
 test('eventBatchSchema normalizes single/batch and rejects bad inputs', () => {
@@ -112,10 +125,23 @@ test('HTTP events ingestion, bad inputs, admin RBAC and summary aggregation', as
     assert.equal((await post({sessionId: SID, eventName: 'evil'})).status, 400);
     assert.equal((await post({events: Array(21).fill({sessionId: SID, eventName: 'page_view'})})).status, 400);
 
+    const base = {sessionId: SID, eventName: 'page_view'};
+    for (const consent of [undefined, null, false, 'true', 1, {}, [true]]) {
+      const ignored = await post({...base, consent, metadata: {consent: true}});
+      assert.equal(ignored.status, 202);
+      assert.deepEqual(await ignored.json(), {accepted: 0});
+    }
+    const ignoredBatch = await post({consent: true, events: [base, {...base, consent: false}]});
+    assert.deepEqual(await ignoredBatch.json(), {accepted: 0});
+    assert.equal(rows.length, 0);
+
     const ok = await post({
       events: [
-        {sessionId: SID, testGroup: 'guided', eventName: 'place_view', placeId: VALID_PLACE, metadata: {lat: 10.7, email: 'a@b.c', area: 'Q1'}},
-        {sessionId: SID, eventName: 'save_place', placeId: MISSING_PLACE},
+        base,
+        {...base, consent: false},
+        {...base, consent: 'true'},
+        {consent: true, sessionId: SID, testGroup: 'guided', eventName: 'place_view', placeId: VALID_PLACE, metadata: {lat: 10.7, email: 'a@b.c', area: 'Q1'}},
+        {consent: true, sessionId: SID, eventName: 'save_place', placeId: MISSING_PLACE},
       ],
     });
     assert.equal(ok.status, 202);
@@ -135,5 +161,39 @@ test('HTTP events ingestion, bad inputs, admin RBAC and summary aggregation', as
     assert.deepEqual(summary.byGroup, {guided: {events: 1, sessions: 1}, organic: {events: 1, sessions: 1}});
     assert.deepEqual(summary.byEvent, {place_view: 1, save_place: 1});
     assert.equal(summary.topPlaces[0].placeId, VALID_PLACE);
+  });
+});
+
+test('PII-like values in utmSource and metadata are dropped after consent', async () => {
+  const rows = [];
+  const mockDb = {async query(sql, params = []) {
+    rows.push(params);
+    return {rows: []};
+  }};
+  const testApp = express();
+  testApp.use(express.json());
+  testApp.use('/v1', createEventsRouter(mockDb, (_req, _res, next) => next(), (_req, _res, next) => next()));
+  testApp.use((err, _req, res, _next) => res.status(err instanceof ZodError ? 400 : 500).json({error: err.message}));
+
+  await withServer(testApp, async url => {
+    const sentinel = 'example@example.invalid';
+    const res = await fetch(url + '/v1/events', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', Origin: ORIGIN},
+      body: JSON.stringify({
+        consent: true, sessionId: SID, eventName: 'page_view',
+        utmSource: sentinel, entryType: '0901234567',
+        metadata: {email: sentinel, screen: sentinel, phone_free: '+84901234567', area: 'Gò Vấp'},
+      }),
+    });
+    assert.equal(res.status, 202);
+    assert.deepEqual(await res.json(), {accepted: 1});
+    const [sessionId, testGroup, utmSource, entryType, eventName, , metadataJson] = rows[0];
+    assert.equal(sessionId, SID);
+    assert.equal(testGroup, 'organic');
+    assert.equal(eventName, 'page_view');
+    assert.equal(utmSource, null);
+    assert.equal(entryType, null);
+    assert.deepEqual(JSON.parse(metadataJson), {area: 'Gò Vấp'});
   });
 });

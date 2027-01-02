@@ -77,7 +77,7 @@ export function Editor({edit,places,choices,finish}:{edit:Edit;places:Place[];ch
     if(!body.brand_name||!body.address||!body.category){setError('Điền tên thương hiệu, địa chỉ và loại hình trước khi gọi AI.');return;}
     setAiBusy(true);setError('');
     try{
-      const notes=places.find(p=>p.id===edit.target)?.videoCards.map(v=>v.note).filter((n): n is string=>Boolean(n)).slice(0,15)??[];
+      const notes=places.find(p=>p.id===edit.target)?.videoCards.map(v=>(v.note??'').trim().slice(0,300)).filter(Boolean).slice(0,15)??[];
       const res=await api('/manage/ai-suggest',{
         brand_name:body.brand_name,branch_label:body.branch_label??'',category:body.category,
         address:body.address,notes,price_min_vnd:body.price_min_vnd??null,price_max_vnd:body.price_max_vnd??null,

@@ -10,6 +10,13 @@ export const EVENT_NAMES = [
 ] as const;
 
 const BLOCKED_KEYS = /^(lat|lng|lon|latitude|longitude|coords?|gps|email|phone|sdt|sđt|name|address|ip|token|cookie)$/i;
+// Drop values that look like an email or a Vietnamese phone number, whatever the key or field.
+const PII_VALUE = /(?:^|[\s@])[^\s@]+@[^\s@]+\.[^\s@]+|(?:^|[^0-9])(?:\+?84|0)[ \t-]*\d(?:[ \t-]*\d){8,9}\b/;
+
+export function redactValue(value: string | null | undefined): string | null {
+  if (value == null) return null;
+  return PII_VALUE.test(value) ? null : value;
+}
 
 export function sanitizeMetadata(raw: unknown): Record<string, string | number | boolean> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
@@ -18,7 +25,8 @@ export function sanitizeMetadata(raw: unknown): Record<string, string | number |
   for (const [key, value] of Object.entries(raw)) {
     if (count >= 10) break;
     if (!key || key.length > 64 || BLOCKED_KEYS.test(key) || ['__proto__', 'constructor', 'prototype'].includes(key)) continue;
-    const clean = typeof value === 'string' ? value.slice(0, 120)
+    const clean = typeof value === 'string'
+      ? (redactValue(value) === null ? undefined : (redactValue(value.slice(0, 120)) ?? undefined))
       : (typeof value === 'number' && Number.isFinite(value)) || typeof value === 'boolean' ? value : undefined;
     if (clean === undefined) continue;
     if (Buffer.byteLength(JSON.stringify({...out, [key]: clean}), 'utf8') > 1024) break;
@@ -29,6 +37,8 @@ export function sanitizeMetadata(raw: unknown): Record<string, string | number |
 }
 
 const eventItemSchema = z.object({
+  // Consent is per event. Old clients and malformed flags must fail closed.
+  consent: z.boolean().catch(false),
   sessionId: uuid,
   testGroup: z.enum(['guided', 'organic']).default('organic'),
   utmSource: z.string().max(80).nullish(),
@@ -53,14 +63,14 @@ export function createEventsRouter(
 ) {
   const router = Router();
   router.post('/events', async (req, res) => {
-    const batch = eventBatchSchema.parse(req.body);
+    const batch = eventBatchSchema.parse(req.body).filter(event => event.consent === true);
     for (const ev of batch) {
       await db.query(
         `INSERT INTO events (session_id, test_group, utm_source, entry_type, event_name, place_id, metadata_json)
          VALUES ($1, $2, $3, $4, $5,
            CASE WHEN $6::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM places WHERE id = $6::uuid) THEN $6::uuid ELSE NULL END,
            $7::jsonb)`,
-        [ev.sessionId, ev.testGroup, ev.utmSource ?? null, ev.entryType ?? null, ev.eventName, ev.placeId ?? null, JSON.stringify(sanitizeMetadata(ev.metadata))],
+        [ev.sessionId, ev.testGroup, redactValue(ev.utmSource), redactValue(ev.entryType), ev.eventName, ev.placeId ?? null, JSON.stringify(sanitizeMetadata(ev.metadata))],
       );
     }
     res.status(202).json({accepted: batch.length});

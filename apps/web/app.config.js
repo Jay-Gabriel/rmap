@@ -7,6 +7,8 @@ module.exports = {
     web: {
       bundler: 'metro',
       output: 'single',
+      lang: 'vi',
+      favicon: './assets/chibi/rmap-logo.png',
     },
     experiments: process.env.EXPO_BASE_URL
       ? { baseUrl: process.env.EXPO_BASE_URL }

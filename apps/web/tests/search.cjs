@@ -22,6 +22,7 @@ const {
   haversineMeters,
   matchesPlaceQuery,
   parseCompoundQuery,
+  rankPlacesByPoint,
 } = loadTs('src/lib/placeSearch.ts');
 
 const places = [
@@ -35,6 +36,29 @@ const places = [
 const parsed = parseCompoundQuery('cơm tấm gần 525 Quang Trung, Gò Vấp, TP.HCM', places);
 assert.equal(parsed.foodQuery, 'com tam');
 assert.equal(parsed.inferredPoint?.label, '525 Quang Trung');
+
+const rankSample = [
+  { id: 'x1', lat: 10.8, lng: 106.7 },
+  { id: 'x2', lat: 10.75, lng: 106.68 },
+  { id: 'x3', lat: 10.84, lng: 106.67 },
+  { id: 'x4', lat: 10.75, lng: 106.68 },
+  { id: 'x5' },
+  { id: 'x6', lat: Number.NaN, lng: 106.7 },
+];
+const rankPoint = { lat: 10.84, lng: 106.67 };
+assert.deepEqual(
+  rankPlacesByPoint(rankSample, rankPoint).map((p) => p.id),
+  ['x3', 'x1', 'x2', 'x4', 'x5', 'x6'],
+);
+assert.deepEqual(
+  rankPlacesByPoint(rankSample, null).map((p) => p.id),
+  ['x1', 'x2', 'x3', 'x4', 'x5', 'x6'],
+);
+assert.deepEqual(
+  rankPlacesByPoint(rankSample, { lat: Number.NaN, lng: 106.7 }).map((p) => p.id),
+  ['x1', 'x2', 'x3', 'x4', 'x5', 'x6'],
+);
+assert.deepEqual(rankSample.map((p) => p.id), ['x1', 'x2', 'x3', 'x4', 'x5', 'x6']);
 assert.deepEqual(places.filter((p) => matchesPlaceQuery(p, parsed.foodQuery)).map((p) => p.id), ['p2']);
 assert.deepEqual(places.filter((p) => matchesPlaceQuery(p, 'pafe lê văn thọ')).map((p) => p.id), ['p3']);
 assert.deepEqual(places.filter((p) => matchesPlaceQuery(p, 'bánh donut')).map((p) => p.id), ['p5']);

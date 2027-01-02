@@ -31,7 +31,7 @@ import {
 } from '../src/data/mockData';
 import { initialRegion, VIETNAM_REGIONS } from '../src/data/vietnamProvinces';
 import { api, useRMapStore } from '../src/lib/rmapStore';
-import { matchesPlaceQuery, parseCompoundQuery } from '../src/lib/placeSearch';
+import { matchesPlaceQuery, parseCompoundQuery, rankPlacesByPoint } from '../src/lib/placeSearch';
 import { loadSavedPlaces, persistSavedPlaces } from '../src/lib/savedPlaces';
 import { trackEvent } from '../src/lib/tracking';
 import { injectRmapGlobalStyles } from '../src/styles/rmapWebCss';
@@ -240,6 +240,13 @@ export default function HomeScreen() {
     api('/places/resolve',{ids}).then(rows=>setUnavailable(rows.filter((r:{place:Place|null})=>!r.place).length)).catch(()=>setUnavailable(-1));
   },[showingSaved,saved]);
   const parsedSearch = useMemo(() => parseCompoundQuery(query, places), [query, places]);
+  const searchOrigin = useMemo<[number, number] | null>(
+    () =>
+      parsedSearch.inferredPoint
+        ? [parsedSearch.inferredPoint.lng, parsedSearch.inferredPoint.lat]
+        : userOrigin ?? null,
+    [parsedSearch.inferredPoint, userOrigin],
+  );
   const filteredPlaces = useMemo(() => {
     const list = places.filter((p) => {
       if (showingSaved && !saved[p.id]) return false;
@@ -260,6 +267,9 @@ export default function HomeScreen() {
       if (!parsedSearch.foodQuery) return true;
       return matchesPlaceQuery(p, parsedSearch.foodQuery);
     });
+    if (parsedSearch.inferredPoint) {
+      return rankPlacesByPoint(list, parsedSearch.inferredPoint);
+    }
     if (sortNearby && userOrigin) {
       return [...list].sort(
         (a, b) => distanceMeters(userOrigin, [a.lng, a.lat]) - distanceMeters(userOrigin, [b.lng, b.lat]),
@@ -432,7 +442,12 @@ export default function HomeScreen() {
 
           <View style={styles.advFilterRow}>
             <Pressable
-              style={[styles.advPill, sortNearby && styles.advPillActive]}
+              disabled={!!parsedSearch.inferredPoint}
+              style={[
+                styles.advPill,
+                sortNearby && !parsedSearch.inferredPoint && styles.advPillActive,
+                parsedSearch.inferredPoint && { opacity: 0.4 },
+              ]}
               onPress={() => {
                 if (sortNearby) {
                   setSortNearby(false);
@@ -445,7 +460,14 @@ export default function HomeScreen() {
                 }
               }}
             >
-              <Text style={[styles.advPillText, sortNearby && styles.advPillTextActive]}>Gần tôi</Text>
+              <Text
+                style={[
+                  styles.advPillText,
+                  sortNearby && !parsedSearch.inferredPoint && styles.advPillTextActive,
+                ]}
+              >
+                Gần tôi
+              </Text>
             </Pressable>
             <Pressable style={[styles.advPill, onlyOpen && styles.advPillActive]} onPress={() => setOnlyOpen(!onlyOpen)}>
               <Text style={[styles.advPillText, onlyOpen && styles.advPillTextActive]}>Đang mở</Text>
@@ -583,9 +605,11 @@ export default function HomeScreen() {
                     </div>
                     <div className="rmap-num" style={{ fontSize: 12, color: theme.textMuted }}>
                       {getReviewerCount(place)} reviewer · {place.videoCards.length} video
-                      {userOrigin && (
+                      {searchOrigin && (
                         <span style={{ color: theme.primary, fontWeight: 600 }}>
-                          {' · Cách bạn ' + formatRouteDistance(distanceMeters(userOrigin, [place.lng, place.lat]))}
+                          {parsedSearch.inferredPoint
+                            ? ' · ' + formatRouteDistance(distanceMeters(searchOrigin, [place.lng, place.lat])) + ' tới ' + parsedSearch.inferredPoint.label
+                            : ' · Cách bạn ' + formatRouteDistance(distanceMeters(searchOrigin, [place.lng, place.lat]))}
                         </span>
                       )}
                     </div>
@@ -785,7 +809,11 @@ export default function HomeScreen() {
                   </View>
                   <Text style={styles.mobilePopupMeta}>
                     {getReviewerCount(activePlace)} người review · {activePlace.videoCards.length} video
-                    {userOrigin ? ' · Cách bạn ' + formatRouteDistance(distanceMeters(userOrigin, [activePlace.lng, activePlace.lat])) : ''}
+                    {searchOrigin
+                      ? parsedSearch.inferredPoint
+                        ? ' · ' + formatRouteDistance(distanceMeters(searchOrigin, [activePlace.lng, activePlace.lat])) + ' tới ' + parsedSearch.inferredPoint.label
+                        : ' · Cách bạn ' + formatRouteDistance(distanceMeters(searchOrigin, [activePlace.lng, activePlace.lat]))
+                      : ''}
                   </Text>
                   <View style={{flexDirection:'row', gap:6, flexWrap:'wrap'}}>
                     {activePlace.directionsEnabled && (

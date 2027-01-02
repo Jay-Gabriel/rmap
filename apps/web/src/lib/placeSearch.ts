@@ -14,6 +14,28 @@ const KEEP_BANH_NEXT = new Set(['can', 'canh', 'mi', 'trang', 'xeo', 'cuon', 'be
 export const tokenize = (input: string): string[] =>
   normalizeVietnamese(input).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
 
+const isValidCoord = (lat: number, lng: number): boolean =>
+  Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+
+export function rankPlacesByPoint<T extends { lat?: number; lng?: number }>(
+  places: T[],
+  point: { lat: number; lng: number } | null | undefined,
+): T[] {
+  if (!point || !isValidCoord(point.lat, point.lng)) return places.slice();
+  return places
+    .map((place, index) => {
+      const lat = place.lat;
+      const lng = place.lng;
+      const meters =
+        typeof lat === 'number' && typeof lng === 'number' && isValidCoord(lat, lng)
+          ? haversineMeters(point.lat, point.lng, lat, lng)
+          : Number.POSITIVE_INFINITY;
+      return { place, index, meters };
+    })
+    .sort((a, b) => (a.meters === b.meters ? a.index - b.index : a.meters - b.meters))
+    .map((entry) => entry.place);
+}
+
 export function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const rad = Math.PI / 180;
   const dLat = (lat2 - lat1) * rad;

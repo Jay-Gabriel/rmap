@@ -93,7 +93,11 @@ test('POST /v1/manage/ai-suggest handles auth, origin, bad input, Ollama offline
   assert.equal(okRes.status, 200);
   const okJson = await okRes.json();
   assert.equal(okJson.status, 'draft');
-  assert.deepEqual(okJson.purpose_tags, ['gia-dinh', 'tu-tap']);
+  // The supplied note supports family visits only. The other tag came from the model.
+  assert.deepEqual(okJson.purpose_tags, ['gia-dinh']);
+  assert.ok(okJson.reasons.includes('hợp đi gia đình'));
+  const both = await post('/v1/manage/ai-suggest', {...validPayload, notes: [...validPayload.notes, 'Hợp tụ tập']});
+  assert.deepEqual((await both.json()).purpose_tags, ['gia-dinh', 'tu-tap']);
   assert.equal(okJson.amenities_json.car_parking, 'yes');
   assert.equal(okJson.amenities_json.air_conditioning, 'unknown');
 
@@ -156,4 +160,62 @@ test('ai-suggest-govap generates drafts with limit, isolates errors and resumes 
   const r2 = await runGovapAiBatch({catalogPath: catFile, outPath: outFile, limit: 1, baseUrl, model: 'test'});
   assert.equal(r2.skipped, 1);
   assert.equal(hits, hitsBefore);
+});
+
+test('AI claims require explicit, consistent notes and return source excerpts', async t => {
+  const {suggestPlaceDraft} = await import('../dist/aiSuggest.js');
+  const reply = {
+    summary_text: 'Ẩm thực Tre Vàng có món bao tử hầm tiêu.',
+    purpose_tags: ['gia-dinh', 'hen-ho', 'chup-anh', 'hoc-lam-viec'],
+    amenities_json: {air_conditioning:'yes', car_parking:'no', kids_play_area:'yes', pet_friendly:'yes'},
+    reasons: ['Có máy lạnh, thích hợp hẹn hò'],
+  };
+  t.mock.method(globalThis, 'fetch', async () => Response.json({message:{content:JSON.stringify(reply)}}));
+  const ask = notes => suggestPlaceDraft({
+    brand_name:'Ẩm thực Tre Vàng', category:'restaurant', address:'538 Đ. Lê Văn Thọ', notes,
+  });
+  for (const notes of [[], ['538 Đ. Lê Văn Thọ','Menu branch — Bao tử hầm tiêu, Cải mầm cá ngừ'],
+    ['Không có máy lạnh', 'Không hợp hẹn hò', 'Có khu vui chơi trẻ em không?', 'Có bãi xe ô tô'],
+    ['Có máy lạnh', 'Không có máy lạnh', 'Hợp hẹn hò', 'Không hợp hẹn hò']]) {
+    const draft = await ask(notes);
+    assert.equal(draft.status,'draft');
+    assert.deepEqual(draft.purpose_tags,[]);
+    assert.deepEqual(Object.values(draft.amenities_json),Array(4).fill('unknown'));
+    assert.deepEqual(draft.reasons,[]);
+  }
+  await assert.rejects(ask(['a'.repeat(301)]), ZodError);
+  for (const notes of [
+    ['Có máy lạnh, nhưng đã hỏng', 'Hợp hẹn hò, có lẽ vậy'],
+    ['Có máy lạnh. Hiện không dùng được.', 'Hợp hẹn hò; chưa chắc'],
+    ['Có máy lạnh, có thể', 'Hợp hẹn hò?'],
+    ['Có máy lạnh', 'Không có: máy lạnh'],
+  ]) {
+    const uncertain = await ask(notes);
+    assert.equal(uncertain.amenities_json.air_conditioning, 'unknown');
+    assert.deepEqual(uncertain.purpose_tags, []);
+    assert.deepEqual(uncertain.reasons, []);
+  }
+  const conflict = await ask(['Có máy lạnh', 'Không có  điều hòa'.normalize('NFD')]);
+  assert.equal(conflict.amenities_json.air_conditioning,'unknown');
+  const notes = ['Có máy lạnh', 'Không có bãi xe ô tô', 'Phù hợp hẹn hò'];
+  const good = await ask(notes);
+  assert.deepEqual(good.purpose_tags,['hen-ho']);
+  assert.equal(good.amenities_json.air_conditioning,'yes');
+  assert.equal(good.amenities_json.car_parking,'no');
+  assert.deepEqual(new Set(good.reasons),new Set(notes));
+  assert.deepEqual(await ask(notes),good);
+  reply.summary_text = 'Có máy lạnh.';
+  assert.match((await ask(notes)).summary_text, /Có máy lạnh\.$/);
+  assert.doesNotMatch((await ask(['Có máy lạnh, nhưng đã hỏng'])).summary_text, /máy lạnh/);
+  const clear = await ask(['Có máy lạnh. Hợp hẹn hò.']);
+  assert.equal(clear.amenities_json.air_conditioning,'yes');
+  assert.deepEqual(clear.purpose_tags,['hen-ho']);
+  reply.summary_text = 'Ẩm thực Treng Vàng có nhiều tiện ích và dịch vụ.';
+  const menu = await ask(['Menu branch — Bao tử hầm tiêu, Cải mầm cá ngừ']);
+  assert.match(menu.summary_text, /^Ẩm thực Tre Vàng/);
+  assert.doesNotMatch(menu.summary_text, /Treng|tiện ích|dịch vụ/);
+  assert.ok(menu.summary_text.length <= 220);
+  reply.amenities_json.pet_friendly = 'no';
+  assert.equal((await ask(['Cho phép mang thú cưng vào'])).amenities_json.pet_friendly,'unknown');
+  assert.equal((await ask(['Không cho phép mang thú cưng vào'])).amenities_json.pet_friendly,'no');
 });

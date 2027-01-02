@@ -11,7 +11,7 @@ const VALID_HTML = `<!doctype html>
 </html>`;
 
 async function run() {
-  const { checkExportedHtml, checkProdConfigSafety, runLiveCatalogProbe, summarizeGates } = await import('../golive-check.mjs');
+  const { checkExportedHtml, checkProdConfigSafety, checkProdEnvExample, runDeployConfigsGate, runLiveCatalogProbe, summarizeGates } = await import('../golive-check.mjs');
 
   assert.deepEqual(checkExportedHtml(VALID_HTML, true), { ok: true, issues: [] });
   assert.ok(checkExportedHtml(VALID_HTML.replace('og:title', 'og:none'), true).issues.includes('missing_og_title'));
@@ -21,6 +21,32 @@ async function run() {
 
   assert.deepEqual(checkProdConfigSafety('POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?required}'), { ok: true, found: [] });
   assert.deepEqual(checkProdConfigSafety('DATABASE_URL=postgresql://rmap:rmap_dev_password@db/rmap'), { ok: false, found: ['rmap_dev_password'] });
+
+  const gate = runDeployConfigsGate();
+  assert.equal(gate.status, 'PASS', JSON.stringify(gate));
+  assert.equal(gate.filesChecked, 5);
+  const env = `DOMAIN=maps.example
+CORS_ORIGIN=https://maps.example
+WEB_BASE_URL=https://maps.example
+GOOGLE_CALLBACK=https://maps.example/v1/auth/callback`;
+  assert.deepEqual(checkProdEnvExample(env), []);
+  const label = 'a'.repeat(63);
+  const maxDomain = [label, label, label, 'b'.repeat(61)].join('.');
+  for (const domain of ['a.b', 'r-map.example', maxDomain]) {
+    assert.deepEqual(checkProdEnvExample(env.replaceAll('maps.example', domain)), []);
+  }
+  for (const domain of [
+    'maps..example', 'a'.repeat(64) + '.example', '', '.example', 'maps.example.', 'maps',
+    '-maps.example', 'maps-.example', 'a_b.example', maxDomain + 'b', 'https://maps.example',
+  ]) {
+    assert.deepEqual(checkProdEnvExample(env.replaceAll('maps.example', domain)), ['invalid_domain'], domain);
+  }
+  assert.ok(checkProdEnvExample('').includes('invalid_domain'));
+  assert.deepEqual(checkProdEnvExample(env.replace('WEB_BASE_URL=https://', 'WEB_BASE_URL=http://')), ['origin_mismatch']);
+  for (const bad of [env.replace('/callback', ''), env.replace('CALLBACK=https://', 'CALLBACK=https://api.')]) {
+    assert.deepEqual(checkProdEnvExample(bad), ['invalid_google_callback']);
+  }
+  assert.equal(checkProdConfigSafety(env + '\nS3_SECRET_KEY=local-images-only').ok, false);
 
   const offline = summarizeGates([{ name: 'a', status: 'PASS' }, { name: 'b', status: 'SKIPPED' }]);
   assert.deepEqual([offline.verdict, offline.passed, offline.failed, offline.skipped], ['OFFLINE_ONLY', 1, 0, 1]);

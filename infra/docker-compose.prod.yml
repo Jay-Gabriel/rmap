@@ -45,7 +45,26 @@ services:
       redis:
         condition: service_healthy
 
+  caddy:
+    image: caddy:2.10-alpine
+    profiles: ["tls"]
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?required}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      - ${WEB_DIST_DIR:-../apps/web/dist}:/srv/rmap:ro
+      - rmap_caddy_data:/data
+      - rmap_caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+
   web:
+    profiles: ["http"]
     image: nginx:1.27-alpine
     restart: unless-stopped
     ports:
@@ -60,3 +79,5 @@ services:
 volumes:
   rmap_pg_prod:
   rmap_redis_prod:
+  rmap_caddy_data:
+  rmap_caddy_config:

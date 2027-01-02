@@ -1,0 +1,31 @@
+{$DOMAIN} {
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000"
+	}
+
+	request_body {
+		max_size 6MB
+	}
+
+	@api path /health /v1/*
+	handle @api {
+		reverse_proxy api:4000 {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	handle {
+		root * /srv/rmap
+		route {
+			try_files {path} {path}/ /index.html
+			@entry path / /index.html
+			header @entry Cache-Control no-cache
+			header /_expo/static/* Cache-Control "public, max-age=2592000, immutable"
+			file_server
+		}
+	}
+}
